@@ -1,4 +1,7 @@
 /** [계약] 질문 조회 — 담당: 팀원1 */
+import { and, asc, desc, eq, inArray, lte, ne } from "drizzle-orm";
+import { db } from "@/db";
+import { aggregateSnapshots, questions } from "@/db/schema";
 import type { Category, Question, QuestionStatus } from "@/db/schema";
 import type { AggregateNow } from "@/lib/scoring";
 
@@ -9,9 +12,78 @@ export type QuestionListItem = Pick<Question,
   change24h: number | null;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 200;
+
+/**
+ * 질문 목록 (draft 는 status 필터에 포함해도 제외).
+ * 정렬: 진행 중(open)만 조회하면 마감 임박 순, 그 외는 마감 최신 순. limit 기본 50, 최대 200.
+ * 집계는 질문 id 전체에 대해 쿼리 2번(최신 스냅샷, 24시간 전 이하 최신 스냅샷)으로 한 번에 가져온다.
+ * change24h = 최신 평균 - "24시간 전 시점 이전의 가장 최근 스냅샷" 평균. 그런 스냅샷이 없으면 null.
+ */
 export async function listQuestions(opts: {
   status?: QuestionStatus | QuestionStatus[]; category?: Category; limit?: number; offset?: number;
-}): Promise<QuestionListItem[]> { void opts; throw new Error("TODO 팀원1"); }
+}): Promise<QuestionListItem[]> {
+  const statuses = opts.status === undefined ? undefined : Array.isArray(opts.status) ? opts.status : [opts.status];
+  const conds = [ne(questions.status, "draft")];
+  if (statuses) {
+    const visible = statuses.filter((s) => s !== "draft");
+    if (visible.length === 0) return [];
+    conds.push(inArray(questions.status, visible));
+  }
+  if (opts.category) conds.push(eq(questions.category, opts.category));
+
+  const openOnly = statuses !== undefined && statuses.length > 0 && statuses.every((s) => s === "open");
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
+  const offset = Math.max(Math.trunc(opts.offset ?? 0), 0);
+
+  const rows = await db
+    .select({
+      id: questions.id, slug: questions.slug, title: questions.title, category: questions.category,
+      status: questions.status, closeAt: questions.closeAt, resolveBy: questions.resolveBy, outcome: questions.outcome,
+    })
+    .from(questions)
+    .where(and(...conds))
+    .orderBy(openOnly ? asc(questions.closeAt) : desc(questions.closeAt), asc(questions.id))
+    .limit(limit)
+    .offset(offset);
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.id);
+  const cutoff = new Date(Date.now() - DAY_MS);
+  const [latest, past] = await Promise.all([
+    db.selectDistinctOn([aggregateSnapshots.questionId])
+      .from(aggregateSnapshots)
+      .where(inArray(aggregateSnapshots.questionId, ids))
+      .orderBy(aggregateSnapshots.questionId, desc(aggregateSnapshots.createdAt), desc(aggregateSnapshots.id)),
+    db.selectDistinctOn([aggregateSnapshots.questionId])
+      .from(aggregateSnapshots)
+      .where(and(inArray(aggregateSnapshots.questionId, ids), lte(aggregateSnapshots.createdAt, cutoff)))
+      .orderBy(aggregateSnapshots.questionId, desc(aggregateSnapshots.createdAt), desc(aggregateSnapshots.id)),
+  ]);
+  const latestBy = new Map(latest.map((s) => [s.questionId, s]));
+  const pastBy = new Map(past.map((s) => [s.questionId, s]));
+
+  return rows.map((r) => {
+    const l = latestBy.get(r.id);
+    const p = pastBy.get(r.id);
+    return {
+      ...r,
+      aggregate: l
+        ? { mean: l.mean, elite: l.elite, forecasterCount: l.forecasterCount, updatedAt: l.createdAt }
+        : null,
+      change24h: l && p ? l.mean - p.mean : null,
+    };
+  });
+}
 
 /** draft 는 반환하지 않음 (관리자 화면은 팀원3이 별도 조회) */
-export async function getQuestionBySlug(slug: string): Promise<Question | null> { void slug; throw new Error("TODO 팀원1"); }
+export async function getQuestionBySlug(slug: string): Promise<Question | null> {
+  const [q] = await db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.slug, slug), ne(questions.status, "draft")))
+    .limit(1);
+  return q ?? null;
+}

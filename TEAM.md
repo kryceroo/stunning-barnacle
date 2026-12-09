@@ -14,7 +14,7 @@
 6. 본인인증은 경품 수령 단계에만.
 
 ## 기술 스택
-- Next.js **16** App Router (`src/app`), React 19, TypeScript, Tailwind v4
+- Next.js **16** App Router (cacheComponents 꺼짐 → 일반 동적 렌더링) (`src/app`), React 19, TypeScript, Tailwind v4
   - **주의: 학습 데이터와 다른 버전.** `cookies()`, `headers()`, `params`, `searchParams` 는 모두 `await` 필요. 미들웨어는 `proxy.ts`. 문서: `node_modules/next/dist/docs/`
 - PostgreSQL 16 (로컬) + Drizzle ORM (`drizzle-orm/postgres-js`). 운영은 Supabase 예정.
 - 테스트: Vitest (`npm test`), `src/**/*.test.ts`. DB 테스트는 `TEST_DATABASE_URL` 사용.

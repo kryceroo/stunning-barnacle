@@ -1,0 +1,45 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "이용약관" };
+
+export default function TermsPage() {
+  return (
+    <article className="prose-sm max-w-3xl space-y-5 text-sm leading-relaxed">
+      <div role="note" className="rounded border border-amber-400 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        MVP 초안입니다. 법무 검토 전이며 정식 서비스 전에 변경될 수 있습니다.
+      </div>
+      <h1 className="text-2xl font-bold">이용약관</h1>
+
+      <section><h2 className="text-lg font-semibold">제1조 (목적)</h2>
+        <p>이 약관은 「국제정세 예측」(이하 &quot;서비스&quot;)의 이용 조건과 운영자·이용자의 권리·의무를 정합니다. 서비스는 국제정세 질문에 대해 확률을 예측하고 그 정확도를 기록·공개하는 무료 웹 서비스입니다.</p></section>
+
+      <section><h2 className="text-lg font-semibold">제2조 (무료 서비스)</h2>
+        <ul className="list-disc pl-5">
+          <li>서비스 이용에 참가비나 이용료가 없습니다.</li>
+          <li>서비스에는 유료로 판매하거나 현금으로 바꿀 수 있는 포인트·재화가 없으며, 이용자 간 양도 기능도 없습니다.</li>
+          <li>정확도 점수는 순위를 위한 기록일 뿐 재산적 가치가 없습니다.</li>
+        </ul></section>
+
+      <section><h2 className="text-lg font-semibold">제3조 (계정)</h2>
+        <ul className="list-disc pl-5">
+          <li>이용자는 1인 1계정만 사용할 수 있습니다. 다계정 운영, 계정 공유·양도는 금지됩니다.</li>
+          <li>이용자는 자신의 계정 정보를 안전하게 관리할 책임이 있습니다.</li>
+          <li>운영자는 약관 위반이 확인되면 계정 이용을 제한하거나 점수를 무효 처리할 수 있습니다.</li>
+        </ul></section>
+
+      <section><h2 className="text-lg font-semibold">제4조 (이용자 콘텐츠)</h2>
+        <p>이용자가 입력한 근거·이의제기 내용에 대한 책임은 작성자에게 있습니다. 법령 위반, 타인 비방, 사행성 표현, 국내 공직선거 관련 선거운동성 내용은 삭제될 수 있습니다. 이용자는 서비스 운영과 통계 공개를 위해 자신의 예측 기록이 닉네임과 함께 공개되는 데 동의합니다.</p></section>
+
+      <section><h2 className="text-lg font-semibold">제5조 (시즌 경품)</h2>
+        <p>운영자는 분기별 시즌에 정확도 상위 이용자에게 경품을 제공할 수 있습니다. 경품은 운영자 또는 후원사의 예산으로 마련되며, 무작위 추첨이 아니라 정확도 순위로만 지급합니다. 경품 수령 단계에서 본인 확인이 필요하고, 세법에 따른 원천징수가 적용될 수 있습니다. 자세한 내용은 <a className="underline" href="/rules">예측 규칙</a>을 따릅니다.</p></section>
+
+      <section><h2 className="text-lg font-semibold">제6조 (면책)</h2>
+        <p>서비스가 제공하는 집계 확률은 이용자 예측의 통계이며 투자·정책 판단의 근거나 사실의 보증이 아닙니다. 운영자는 천재지변, 시스템 장애 등 불가항력으로 인한 서비스 중단에 책임지지 않습니다.</p></section>
+
+      <section><h2 className="text-lg font-semibold">제7조 (약관 변경)</h2>
+        <p>약관을 변경할 때는 시행 7일 전에 서비스 내에 공지합니다.</p></section>
+
+      <p className="text-xs text-zinc-500">시행일: 2026-12-09 (초안)</p>
+    </article>
+  );
+}

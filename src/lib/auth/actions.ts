@@ -39,7 +39,8 @@ export async function login(_: AuthState, fd: FormData): Promise<AuthState> {
     return { error: "이메일 또는 비밀번호가 맞지 않습니다" };
   await createSession(u.id);
   const next = String(fd.get("next") ?? "/");
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  // 오픈 리다이렉트 방지: "/path" 만 허용, "//host" 와 "/\\host" 는 거부
+  redirect(/^\/(?![\/\\])/.test(next) ? next : "/");
 }
 
 export async function logout() {

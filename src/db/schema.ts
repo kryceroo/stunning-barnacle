@@ -145,7 +145,7 @@ export const prizeAwards = pgTable("prize_awards", {
   userId: uuid("user_id").notNull().references(() => users.id),
   rank: integer("rank").notNull(),
   amountKrw: integer("amount_krw").notNull(),
-  /** 5만원 초과분 기타소득 원천징수 (원 단위) */
+  /** 기타소득 원천징수 합계(소득세+지방소득세, 원). 기타소득금액이 건별 5만원 초과면 전액 과세 — 계산은 lib/admin/awards-logic.ts */
   withholdingKrw: integer("withholding_krw").notNull().default(0),
   status: awardStatusEnum("status").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
