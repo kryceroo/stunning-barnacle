@@ -16,7 +16,7 @@ export default async function AdminApiKeysPage() {
       <h1 className="text-2xl font-semibold">API 키</h1>
       <IssueForm />
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="w-full min-w-[40rem] text-sm">
           <thead><tr className="border-b border-zinc-200 dark:border-zinc-800">
             {["조직", "접두사", "플랜", "분당 한도", "최근 사용", "30일 호출", "상태", ""].map((h) => <th key={h} className={thCls}>{h}</th>)}
           </tr></thead>
@@ -42,7 +42,7 @@ export default async function AdminApiKeysPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   );

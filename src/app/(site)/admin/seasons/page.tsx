@@ -38,7 +38,7 @@ export default async function AdminSeasonsPage() {
               <input className={inputCls} name="prizeTable" defaultValue="300000, 200000, 100000" required /></label>
             <p className="text-xs text-zinc-500">추첨 없음 — 순위만. 차단·어뷰징 의심(확인 필요/확정) 사용자는 건너뛰고 다음 순위가 받습니다. 시즌 종료 후에만 실행 가능.</p>
           </ActionForm>
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full min-w-[40rem] text-sm">
             <thead className="border-b border-zinc-200 dark:border-zinc-800"><tr>
               <th className={thCls}>순위</th><th className={thCls}>수상자</th><th className={thCls}>금액</th>
               <th className={thCls}>원천징수(참고)</th><th className={thCls}>상태</th><th className={thCls}>변경</th></tr></thead>
@@ -67,7 +67,7 @@ export default async function AdminSeasonsPage() {
               })}
               {awards[i].length === 0 && <tr><td className={tdCls} colSpan={6}>아직 산정된 경품이 없습니다.</td></tr>}
             </tbody>
-          </table>
+          </table></div>
           <p className="text-xs text-zinc-500">원천징수는 기타소득 22%(소득세 20%+지방소득세 2%), 필요경비 미적용 가정의 참고값입니다. 필요경비 80% 의제 적용 여부는 세무사 확인 필요.</p>
         </section>
       ))}

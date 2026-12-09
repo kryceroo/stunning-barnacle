@@ -6,14 +6,14 @@ export async function SiteHeader() {
   const user = await getCurrentUser();
   return (
     <header className="border-b border-zinc-200 dark:border-zinc-800">
-      <nav className="mx-auto flex max-w-5xl items-center gap-5 px-4 py-3 text-sm">
+      <nav aria-label="주 메뉴" className="mx-auto flex max-w-5xl items-center gap-x-5 gap-y-2 overflow-x-auto px-4 py-3 text-sm whitespace-nowrap">
         <Link href="/" className="font-semibold">국제정세 예측</Link>
         <Link href="/">질문</Link>
         <Link href="/leaderboard">순위</Link>
         <Link href="/dashboard">대시보드</Link>
         <Link href="/rules">규칙</Link>
         <Link href="/developers" className="hidden sm:inline">데이터 API</Link>
-        <span className="ml-auto flex items-center gap-4">
+        <span className="ml-auto flex shrink-0 items-center gap-4">
           {user?.role === "admin" && <Link href="/admin">관리자</Link>}
           {user ? (
             <>

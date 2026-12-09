@@ -16,11 +16,11 @@ export function AuthForm({ mode, action, next }: Props) {
     <form action={formAction} className="mx-auto mt-12 flex max-w-sm flex-col gap-3">
       <h1 className="text-2xl font-semibold">{mode === "login" ? "로그인" : "회원가입"}</h1>
       {next && <input type="hidden" name="next" value={next} />}
-      <input className={input} name="email" type="email" placeholder="이메일" required autoComplete="email" />
+      <input className={input} name="email" type="email" aria-label="이메일" placeholder="이메일" required autoComplete="email" />
       {mode === "signup" && (
-        <input className={input} name="displayName" placeholder="닉네임 (순위표에 공개)" required />
+        <input className={input} name="displayName" aria-label="닉네임" placeholder="닉네임 (순위표에 공개)" required />
       )}
-      <input className={input} name="password" type="password" placeholder="비밀번호 (8자 이상)" required
+      <input className={input} name="password" type="password" aria-label="비밀번호" placeholder="비밀번호 (8자 이상)" required
         autoComplete={mode === "login" ? "current-password" : "new-password"} />
       {mode === "signup" && (
         <label className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">

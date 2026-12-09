@@ -24,7 +24,7 @@ export default async function AdminQuestionsPage({ searchParams }: { searchParam
           <Link key={s} href={`/admin/questions?status=${s}`} className={filter === s ? "font-semibold underline" : "underline"}>{STATUS_LABELS[s]}</Link>
         ))}
       </div>
-      <table className="w-full text-sm">
+      <div className="overflow-x-auto"><table className="w-full min-w-[40rem] text-sm">
         <thead className="border-b border-zinc-200 dark:border-zinc-800"><tr>
           <th className={thCls}>제목</th><th className={thCls}>분야</th><th className={thCls}>상태</th>
           <th className={thCls}>마감</th><th className={thCls}>판정 예정</th><th className={thCls}>결과</th></tr></thead>
@@ -41,7 +41,7 @@ export default async function AdminQuestionsPage({ searchParams }: { searchParam
           ))}
           {rows.length === 0 && <tr><td className={tdCls} colSpan={6}>질문이 없습니다.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
