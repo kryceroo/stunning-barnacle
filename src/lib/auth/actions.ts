@@ -6,6 +6,10 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, verifyPassword } from "./password";
 import { clientIp, createSession, destroySession } from "./session";
+import { loginBlocked, recordLoginAttempt } from "./throttle";
+
+/** 존재하지 않는 계정용 더미 bcrypt 해시 (실제 bcrypt cost 10 해시) */
+const DUMMY_HASH = "$2b$10$sYi63/5RudxDo2m5hLMmBeTNFqnumh5FT9fA1CT.VeaGmu9SNKzHG";
 
 export type AuthState = { error?: string } | undefined;
 
@@ -34,9 +38,14 @@ export async function signup(_: AuthState, fd: FormData): Promise<AuthState> {
 export async function login(_: AuthState, fd: FormData): Promise<AuthState> {
   const email = String(fd.get("email") ?? "").trim().toLowerCase();
   const password = String(fd.get("password") ?? "");
+  const ip = await clientIp();
+  if (await loginBlocked(email, ip))
+    return { error: "로그인 시도가 너무 많습니다. 15분 뒤 다시 시도하세요" };
   const [u] = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (!u || !(await verifyPassword(password, u.passwordHash)))
-    return { error: "이메일 또는 비밀번호가 맞지 않습니다" };
+  // 계정 유무와 관계없이 bcrypt 를 한 번 돌려 응답 시간으로 가입 여부가 드러나지 않게 한다
+  const ok = await verifyPassword(password, u?.passwordHash ?? DUMMY_HASH);
+  await recordLoginAttempt(email, ip, Boolean(u && ok));
+  if (!u || !ok) return { error: "이메일 또는 비밀번호가 맞지 않습니다" };
   await createSession(u.id);
   const next = String(fd.get("next") ?? "/");
   // 오픈 리다이렉트 방지: "/path" 만 허용, "//host" 와 "/\\host" 는 거부

@@ -12,6 +12,7 @@ export async function SiteHeader() {
         <Link href="/leaderboard">순위</Link>
         <Link href="/dashboard">대시보드</Link>
         <Link href="/rules">규칙</Link>
+        <Link href="/developers" className="hidden sm:inline">데이터 API</Link>
         <span className="ml-auto flex items-center gap-4">
           {user?.role === "admin" && <Link href="/admin">관리자</Link>}
           {user ? (
