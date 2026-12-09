@@ -35,6 +35,9 @@ export default async function AdminQuestionDetail({ params }: { params: Promise<
           {q.outcome !== null && <> · 결과 {q.outcome ? "YES" : "NO"} ({formatKst(q.resolvedAt)})</>}
         </p>
         {q.resolutionNote && <p className="mt-1 whitespace-pre-wrap text-sm">판정 메모: {q.resolutionNote}</p>}
+        {(q.status === "open" || q.status === "closed" || q.status === "resolved") && (
+          <p className="mt-1 text-sm"><Link className="underline" href={`/admin/benchmarks?q=${q.id}`}>비교 확률 관리 →</Link></p>
+        )}
       </div>
 
       <section className={`${cardCls} flex flex-col gap-4`}>

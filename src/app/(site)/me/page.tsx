@@ -47,18 +47,19 @@ export default async function MePage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[34rem] text-sm">
+              <caption className="sr-only">내 예측 포트폴리오</caption>
               <thead className="border-b border-zinc-200 text-left text-xs text-zinc-500 dark:border-zinc-800">
                 <tr>
-                  <th className="py-2">질문</th><th>상태</th><th className="text-right">내 예측</th>
-                  <th className="text-right">결과</th><th className="text-right">브라이어</th><th className="text-right">갱신일</th>
+                  <th scope="col" className="py-2">질문</th><th scope="col">상태</th><th scope="col" className="text-right">내 예측</th>
+                  <th scope="col" className="text-right">결과</th><th scope="col" className="text-right">브라이어</th><th scope="col" className="text-right">갱신일</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
                 {portfolio.map((p) => (
                   <tr key={p.questionId}>
-                    <td className="py-2 pr-2"><Link href={`/questions/${p.slug}`} className="hover:underline">{p.title}</Link></td>
-                    <td className="whitespace-nowrap">{STATUS_LABEL[p.status] ?? p.status}</td>
+                    <td className="py-2 pr-2"><Link href={`/questions/${p.slug}`} className="hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">{p.title}</Link></td>
+                    <td className="whitespace-nowrap pr-2">{STATUS_LABEL[p.status] ?? p.status}</td>
                     <td className="text-right tabular-nums">{p.probability}%</td>
                     <td className="text-right">{p.outcome == null ? "–" : p.outcome ? "YES" : "NO"}</td>
                     <td className="text-right tabular-nums">{formatBrier(p.brier)}</td>

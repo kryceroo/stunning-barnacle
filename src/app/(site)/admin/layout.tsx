@@ -6,6 +6,7 @@ export const metadata = { title: "관리자" };
 const NAV = [
   ["/admin", "대시보드"], ["/admin/questions", "질문"], ["/admin/disputes", "이의제기"],
   ["/admin/abuse", "어뷰징"], ["/admin/seasons", "시즌·경품"],
+  ["/admin/api-keys", "API 키"], ["/admin/benchmarks", "비교 확률"],
 ] as const;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

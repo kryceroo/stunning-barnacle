@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { aggregateSnapshots, CATEGORY_LABELS, categoryEnum, questions } from "@/db/schema";
 import { listQuestions } from "@/lib/questions/queries";
 import { computeAccuracy, type ResolvedInput } from "./accuracy";
+import type { ComparisonReport } from "./comparison";
+import { loadComparison } from "./comparison-data";
 
 export const metadata: Metadata = { title: "공개 대시보드" };
 export const dynamic = "force-dynamic";
@@ -38,8 +40,12 @@ async function loadAccuracy() {
   return computeAccuracy(resolved.map((r) => ({ closeAt: r.closeAt, outcome: r.outcome as boolean, snapshots: byQ.get(r.id) ?? [] })));
 }
 
+async function loadComparisonSafe(): Promise<ComparisonReport | null> {
+  try { return await loadComparison(); } catch (e) { console.error("[dashboard] comparison failed", e); return null; }
+}
+
 export default async function DashboardPage() {
-  const [open, acc] = await Promise.all([listQuestions({ status: "open", limit: 200 }), loadAccuracy()]);
+  const [open, acc, cmp] = await Promise.all([listQuestions({ status: "open", limit: 200 }), loadAccuracy(), loadComparisonSafe()]);
 
   return (
     <div className="space-y-10">
@@ -109,6 +115,53 @@ export default async function DashboardPage() {
               </table>
             </div>
             <p className="mt-2 text-xs text-zinc-500">구간별 표본이 적으면 비율이 크게 흔들릴 수 있습니다.</p>
+          </>
+        )}
+      </section>
+
+      <section aria-labelledby="cmp-h">
+        <h2 id="cmp-h" className="text-lg font-semibold">외부 전망 대비 정확도</h2>
+        <p className="mt-1 text-sm text-zinc-500">
+          같은 질문에 대해 해외 예측시장·언론 전망 등 외부 비교 확률과 우리 집계를 비교합니다. 출처마다 우리 집계와 그 출처 값이 모두 있는 판정 완료 질문만 사용하며, 모두 마감 직전 값 기준입니다. 브라이어 점수는 낮을수록 좋습니다.
+        </p>
+        {cmp === null ? (
+          <p className="mt-2 text-sm text-zinc-500">비교 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+        ) : cmp.sources.length === 0 ? (
+          <p className="mt-2 text-sm text-zinc-500">비교 가능한 질문이 아직 없습니다. 외부 비교 확률이 등록된 질문이 판정되면 표시됩니다.</p>
+        ) : (
+          <>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[40rem] text-sm">
+                <caption className="sr-only">외부 전망 대비 평균 브라이어 점수</caption>
+                <thead className="text-left text-xs text-zinc-500">
+                  <tr>
+                    <th scope="col" className="py-1 pr-2 font-normal">비교 출처</th>
+                    <th scope="col" className="px-2 text-right font-normal">비교 질문 수</th>
+                    <th scope="col" className="px-2 text-right font-normal">해당 출처</th>
+                    <th scope="col" className="px-2 text-right font-normal">우리 평균</th>
+                    <th scope="col" className="px-2 text-right font-normal">정예 포함 질문 수</th>
+                    <th scope="col" className="px-2 text-right font-normal">해당 출처(정예 집합)</th>
+                    <th scope="col" className="px-2 text-right font-normal">우리 평균(정예 집합)</th>
+                    <th scope="col" className="pl-2 text-right font-normal">우리 정예</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cmp.sources.map((s) => (
+                    <tr key={s.source} className="border-t border-zinc-200 dark:border-zinc-800">
+                      <th scope="row" className="py-1.5 pr-2 text-left font-medium">{s.source}</th>
+                      <td className="px-2 text-right tabular-nums">{s.questions}</td>
+                      <td className="px-2 text-right tabular-nums">{brierFmt(s.benchmarkBrier)}</td>
+                      <td className="px-2 text-right tabular-nums">{brierFmt(s.meanBrier)}</td>
+                      <td className="px-2 text-right tabular-nums">{s.eliteQuestions}</td>
+                      <td className="px-2 text-right tabular-nums">{brierFmt(s.benchmarkBrierOnEliteSet)}</td>
+                      <td className="px-2 text-right tabular-nums">{brierFmt(s.meanBrierOnEliteSet)}</td>
+                      <td className="pl-2 text-right tabular-nums">{brierFmt(s.eliteBrier)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-zinc-500">정예 예측은 자격(판정 질문 5개 이상)을 갖춘 예측자가 있을 때만 계산되므로, 정예 비교는 정예 값이 있는 질문 부분집합에서만 이루어집니다. 질문 수가 적으면 점수 차이가 우연일 수 있습니다.</p>
           </>
         )}
       </section>

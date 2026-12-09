@@ -49,8 +49,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </header>
 
       <div className="flex flex-col gap-3">
-        <Tabs items={STATUS_TABS.map((t) => ({ label: t.label, href: href(category, t.key), active: t.key === tab.key }))} />
-        <Tabs size="sm" items={[
+        <Tabs label="질문 상태" items={STATUS_TABS.map((t) => ({ label: t.label, href: href(category, t.key), active: t.key === tab.key }))} />
+        <Tabs size="sm" label="분야" items={[
           { label: "전체 분야", href: href(undefined, tab.key), active: !category },
           ...categoryEnum.enumValues.map((c) => ({
             label: CATEGORY_LABELS[c], href: href(c, tab.key), active: c === category,
@@ -68,7 +68,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <li key={q.id}>
               <Link
                 href={`/questions/${q.slug}`}
-                className="flex h-full flex-col gap-3 rounded-lg border border-zinc-200 p-4 hover:border-zinc-400 dark:border-zinc-800 dark:hover:border-zinc-600"
+                className="flex h-full flex-col gap-3 rounded-lg border border-zinc-200 p-4 hover:border-zinc-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-800 dark:hover:border-zinc-600"
               >
                 <div className="flex items-center justify-between gap-2">
                   <CategoryChip category={q.category} />

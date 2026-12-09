@@ -1,5 +1,6 @@
 /** [계약] 질문 조회 — 담당: 팀원1 */
 import { and, asc, desc, eq, inArray, lte, ne } from "drizzle-orm";
+import { effectiveStatus, effectiveStatusCondition } from "./status";
 import { db } from "@/db";
 import { aggregateSnapshots, questions } from "@/db/schema";
 import type { Category, Question, QuestionStatus } from "@/db/schema";
@@ -18,6 +19,7 @@ const MAX_LIMIT = 200;
 
 /**
  * 질문 목록 (draft 는 status 필터에 포함해도 제외).
+ * status 필터·반환 status 는 실효 상태(open 이지만 closeAt 이 지났으면 closed)를 따른다.
  * 정렬: 진행 중(open)만 조회하면 마감 임박 순, 그 외는 마감 최신 순. limit 기본 50, 최대 200.
  * 집계는 질문 id 전체에 대해 쿼리 2번(최신 스냅샷, 24시간 전 이하 최신 스냅샷)으로 한 번에 가져온다.
  * change24h = 최신 평균 - "24시간 전 시점 이전의 가장 최근 스냅샷" 평균. 그런 스냅샷이 없으면 null.
@@ -26,11 +28,12 @@ export async function listQuestions(opts: {
   status?: QuestionStatus | QuestionStatus[]; category?: Category; limit?: number; offset?: number;
 }): Promise<QuestionListItem[]> {
   const statuses = opts.status === undefined ? undefined : Array.isArray(opts.status) ? opts.status : [opts.status];
+  const now = new Date();
   const conds = [ne(questions.status, "draft")];
   if (statuses) {
     const visible = statuses.filter((s) => s !== "draft");
     if (visible.length === 0) return [];
-    conds.push(inArray(questions.status, visible));
+    conds.push(effectiveStatusCondition(visible, now)!);
   }
   if (opts.category) conds.push(eq(questions.category, opts.category));
 
@@ -51,7 +54,7 @@ export async function listQuestions(opts: {
   if (rows.length === 0) return [];
 
   const ids = rows.map((r) => r.id);
-  const cutoff = new Date(Date.now() - DAY_MS);
+  const cutoff = new Date(now.getTime() - DAY_MS);
   const [latest, past] = await Promise.all([
     db.selectDistinctOn([aggregateSnapshots.questionId])
       .from(aggregateSnapshots)
@@ -70,6 +73,7 @@ export async function listQuestions(opts: {
     const p = pastBy.get(r.id);
     return {
       ...r,
+      status: effectiveStatus(r.status, r.closeAt, now),
       aggregate: l
         ? { mean: l.mean, elite: l.elite, forecasterCount: l.forecasterCount, updatedAt: l.createdAt }
         : null,
@@ -85,5 +89,5 @@ export async function getQuestionBySlug(slug: string): Promise<Question | null> 
     .from(questions)
     .where(and(eq(questions.slug, slug), ne(questions.status, "draft")))
     .limit(1);
-  return q ?? null;
+  return q ? { ...q, status: effectiveStatus(q.status, q.closeAt) } : null;
 }
