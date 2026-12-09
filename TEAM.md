@@ -66,3 +66,18 @@ DB: `postgres://forecast:forecast@localhost:5432/forecast` (테스트: `forecast
 3. UI 문구는 한국어. 금칙어 없음.
 4. 마지막에 보고서: 만든 파일, 계약 외 요청사항, 알려진 한계.
 5. **git commit 하지 말 것** (팀장이 통합 후 커밋).
+
+---
+
+## 2차 작업 (B2B 데이터·운영 자동화)
+
+| 역할 | 추가 소유 파일 |
+| --- | --- |
+| **팀장** | 스키마(api_keys 확장, api_usage, benchmarks, login_attempts, job_runs), 로그인 시도 제한, `drizzle/` 마이그레이션, `README.md`·배포 가이드 |
+| **팀원1** | `src/lib/jobs/**`, `src/app/api/cron/**` |
+| **팀원2** | `e2e/**`, `playwright.config.ts`, 기존 사용자 화면의 모바일·접근성 수정 |
+| **팀원3** | `src/lib/apikeys/**`, `src/lib/benchmarks/**`, `src/app/(site)/admin/api-keys/**`, `src/app/(site)/admin/benchmarks/**` (관리자 네비 링크 추가는 admin layout 수정 허용) |
+| **팀원4** | `src/app/api/v1/**`, `src/app/(site)/developers/**`, 대시보드 정확도 비교 추가(`src/app/(site)/dashboard/**`) |
+
+새 계약 스텁: `src/lib/apikeys/index.ts`, `src/lib/benchmarks/index.ts` (팀원3 구현, 팀원4 호출).
+환경변수: `CRON_SECRET` (정기 작업 호출 인증), `NEXT_PUBLIC_SITE_URL` (운영 절대 URL).
