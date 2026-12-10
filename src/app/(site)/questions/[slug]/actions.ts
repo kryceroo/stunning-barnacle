@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getQuestionBySlug } from "@/lib/questions/queries";
 import { submitForecast } from "@/lib/forecasts/service";
 import { submitDispute } from "@/lib/admin/disputes";
+import { reportQuestion, type ReportReason } from "@/lib/hosting";
 
 export type FormState = { ok?: boolean; error?: string } | undefined;
 
@@ -36,5 +37,20 @@ export async function submitDisputeAction(slug: string, _: FormState, fd: FormDa
   const res = await submitDispute({ userId: user.id, questionId: question.id, body });
   if (!res.ok) return { error: res.message };
   revalidatePath(`/questions/${slug}`);
+  return { ok: true };
+}
+
+const REASONS: ReportReason[] = ["defamation", "election", "illegal", "misleading", "other"];
+
+export async function reportQuestionAction(slug: string, _: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const question = await getQuestionBySlug(slug);
+  if (!question) return { error: "질문을 찾을 수 없습니다." };
+  const reason = String(fd.get("reason") ?? "") as ReportReason;
+  if (!REASONS.includes(reason)) return { error: "신고 사유를 선택하세요." };
+  const detail = String(fd.get("detail") ?? "").trim();
+  if (detail.length > 300) return { error: "상세 내용은 300자 이내로 입력하세요." };
+  const res = await reportQuestion(user.id, question.id, reason, detail);
+  if (!res.ok) return { error: res.error };
   return { ok: true };
 }

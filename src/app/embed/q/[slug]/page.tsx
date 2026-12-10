@@ -4,6 +4,7 @@ import { ProbabilityChart } from "@/components/charts/ProbabilityChart";
 import { getQuestionBySlug } from "@/lib/questions/queries";
 import { getAggregateHistory, getCurrentAggregate } from "@/lib/scoring";
 import { siteOrigin } from "@/lib/site";
+import { getHostLabels } from "@/lib/hosting/label";
 
 export const metadata: Metadata = { title: "예측 위젯", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -16,11 +17,13 @@ export default async function EmbedPage({ params }: { params: Promise<{ slug: st
   const q = await getQuestionBySlug(slug);
   if (!q || q.status === "draft") notFound();
   const [agg, history] = await Promise.all([getCurrentAggregate(q.id), getAggregateHistory(q.id)]);
+  const hostName = (await getHostLabels([q.id])).get(q.id);
   const origin = await siteOrigin();
 
   return (
     <div className="mx-auto max-w-xl p-3 text-zinc-900 dark:text-zinc-100">
       <h1 className="text-base font-semibold leading-snug">{q.title}</h1>
+      {hostName && <div className="mt-1 text-xs text-zinc-500">출제: {hostName}</div>}
       <div className="mt-2 flex gap-6">
         <div>
           <div className="text-xs text-zinc-500">평균 예측</div>

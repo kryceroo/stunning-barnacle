@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getQuestionBySlug } from "@/lib/questions/queries";
+import { getQuestionForViewer } from "@/lib/questions/queries";
 import { getAggregateHistory, getCurrentAggregate } from "@/lib/scoring";
 import { getRecentRationales, getUserForecastHistory } from "@/lib/forecasts/service";
 import { canDispute } from "@/lib/admin/disputes";
@@ -16,7 +16,9 @@ import { DisputeForm } from "@/components/forecast/DisputeForm";
 import { CategoryChip } from "@/components/ui/CategoryChip";
 import { ProbabilityBadge } from "@/components/ui/ProbabilityBadge";
 import { formatBrier, formatDateKst, formatDateTimeKst } from "@/components/ui/format";
-import { submitDisputeAction, submitForecastAction } from "./actions";
+import { getHostLabels } from "@/lib/hosting/label";
+import { ReportForm } from "@/components/forecast/ReportForm";
+import { reportQuestionAction, submitDisputeAction, submitForecastAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +28,10 @@ export { generateQuestionMetadata as generateMetadata } from "./metadata";
 
 export default async function QuestionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const q = await getQuestionBySlug(slug);
+  const user = await getCurrentUser();
+  const q = await getQuestionForViewer(slug, user ? { id: user.id, role: user.role } : null);
   if (!q) notFound();
 
-  const user = await getCurrentUser();
   const loggedIn = !!user && !user.banned;
   const [aggregate, points, rationales, history] = await Promise.all([
     getCurrentAggregate(q.id),
@@ -51,6 +53,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
     dispute = await canDispute(q.id, user!.id);
   }
 
+  const hostName = (await getHostLabels([q.id])).get(q.id);
   const origin = await siteOrigin();
   const shareText = aggregate?.mean != null
     ? `${q.title} — 현재 평균 예측 ${Math.round(aggregate.mean * 100)}%`
@@ -64,7 +67,10 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
   return (
     <article className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <CategoryChip category={q.category} />
+        <div className="flex items-center gap-2">
+          <CategoryChip category={q.category} />
+          {hostName && <span className="text-xs text-zinc-500" data-testid="host-label">출제: {hostName}</span>}
+        </div>
         <h1 className="text-2xl font-semibold leading-snug">{q.title}</h1>
         {q.description && <p className="whitespace-pre-line text-sm text-zinc-600 dark:text-zinc-400">{q.description}</p>}
         <div><ShareButton title={q.title} text={shareText} url={`${origin}/questions/${q.slug}`} /></div>
@@ -149,6 +155,21 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
             ))}
           </ul>
         )}
+      </section>
+
+      {hostName && (
+        <p className="text-xs text-zinc-500">이 질문은 이용자가 출제했으며 운영팀 심사를 거쳐 공개되었습니다. 판정은 운영팀이 합니다.</p>
+      )}
+
+      <section className="text-sm">
+        <details className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+          <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">이 질문 신고하기</summary>
+          <div className="mt-3">
+            {loggedIn ? <ReportForm slug={q.slug} action={reportQuestionAction} /> : (
+              <p className="text-zinc-500">신고하려면 <a href={`/login?next=${encodeURIComponent(`/questions/${q.slug}`)}`} className="underline">로그인</a>이 필요합니다.</p>
+            )}
+          </div>
+        </details>
       </section>
 
       {resolved && loggedIn && dispute && (

@@ -7,6 +7,7 @@ export default async function globalTeardown() {
   try {
     // forecasts, sessions 등은 users/questions 삭제 시 cascade
     await sql`delete from questions where title like 'e2e-%'`;
+    await sql`delete from email_outbox where to_email like 'e2e-%@e2e.local'`;
     await sql`delete from users where email like 'e2e-%@e2e.local' and email not like '%@seed.local'`;
   } finally {
     await sql.end();

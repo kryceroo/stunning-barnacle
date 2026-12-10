@@ -6,6 +6,7 @@ import { ChangeIndicator } from "@/components/ui/ChangeIndicator";
 import { ProbabilityBadge } from "@/components/ui/ProbabilityBadge";
 import { Tabs } from "@/components/ui/Tabs";
 import { formatDateKst } from "@/components/ui/format";
+import { getHostLabels } from "@/lib/hosting/label";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // 제목 부분일치(대소문자 무시)로 거른다. 50건 밖의 질문은 검색되지 않는다.
   const needle = search.toLowerCase();
   const questions = needle ? fetched.filter((q) => q.title.toLowerCase().includes(needle)) : fetched;
+
+  const hostLabels = await getHostLabels(questions.map((q) => q.id));
 
   return (
     <div className="flex flex-col gap-5">
@@ -92,6 +95,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   )}
                 </div>
                 <h2 className="font-medium leading-snug">{q.title}</h2>
+                {hostLabels.get(q.id) && <p className="-mt-2 text-xs text-zinc-500">출제: {hostLabels.get(q.id)}</p>}
                 <div className="mt-auto flex items-end gap-5">
                   <div className="flex flex-col gap-1">
                     <ProbabilityBadge value={q.aggregate?.mean} size="lg" label="평균 확률" />

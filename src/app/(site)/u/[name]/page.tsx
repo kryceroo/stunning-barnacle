@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getPublicProfile, type PublicProfile } from "@/lib/gamification";
 import { BadgeGrid, TierBadge } from "@/components/gamification/parts";
+import { countApprovedHosted } from "@/lib/hosting/label";
 import { formatBrier, formatDateKst } from "@/components/ui/format";
 
 export const dynamic = "force-dynamic";
@@ -24,11 +25,13 @@ export default async function PublicProfilePage({ params }: Props) {
   const { name } = await params;
   const p = await load(name);
   if (!p) notFound();
+  const hosted = await countApprovedHosted(p.userId);
   const stats: [string, string][] = [
     ["레벨", `Lv.${p.progress.level}`],
     ["확정 질문 수", String(p.resolvedCount)],
     ["평균 브라이어", formatBrier(p.meanBrier)],
     ["연속 주", `${p.progress.streakWeeks}주`],
+    ...(hosted > 0 ? [["출제한 질문", `${hosted}건`] as [string, string]] : []),
   ];
   return (
     <div className="flex flex-col gap-6">
