@@ -111,6 +111,7 @@ export async function scoreResolvedQuestion(questionId: string): Promise<void> {
   if (!q) return;
   if (q.status === "annulled") {
     await db.delete(questionScores).where(eq(questionScores.questionId, questionId));
+    await settleGamification(questionId);
     return;
   }
   if (q.status !== "resolved" || q.outcome === null) return;
@@ -136,6 +137,17 @@ export async function scoreResolvedQuestion(questionId: string): Promise<void> {
     await tx.delete(questionScores).where(eq(questionScores.questionId, questionId));
     if (scored.length > 0) await tx.insert(questionScores).values(scored);
   });
+  await settleGamification(questionId);
+}
+
+/** 게임화 XP 정산 — 실패해도 채점 결과에는 영향 없음 */
+async function settleGamification(questionId: string): Promise<void> {
+  try {
+    const { settleQuestionXp } = await import("@/lib/gamification");
+    await settleQuestionXp(questionId);
+  } catch (err) {
+    console.error("settleQuestionXp failed", err);
+  }
 }
 
 async function computeLeaderboard(q: LeaderboardQuery): Promise<LeaderboardRow[]> {

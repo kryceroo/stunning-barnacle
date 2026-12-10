@@ -5,6 +5,7 @@ import { forecasts, questionScores, questions, users } from "@/db/schema";
 import type { Forecast } from "@/db/schema";
 import { checkUserText } from "@/lib/compliance";
 import { recordAggregateSnapshot } from "@/lib/scoring";
+import { awardForecastXp } from "@/lib/gamification";
 
 export type SubmitForecastInput = { userId: string; questionId: string; probability: number; rationale?: string };
 export type SubmitForecastResult =
@@ -44,7 +45,7 @@ export async function submitForecast(input: SubmitForecastInput): Promise<Submit
     }
   }
 
-  const result = await db.transaction(async (tx): Promise<Failure | { ok: true; forecast: Forecast }> => {
+  const result = await db.transaction(async (tx): Promise<Failure | { ok: true; forecast: Forecast; isFirst: boolean }> => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId + ":" + questionId}))`);
 
     const [q] = await tx
@@ -66,21 +67,33 @@ export async function submitForecast(input: SubmitForecastInput): Promise<Submit
       return fail("rate_limited", "잠시 후 다시 시도해 주세요. 같은 질문은 1분에 3회까지 수정할 수 있습니다.");
     }
 
+    const [prior] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(forecasts)
+      .where(and(eq(forecasts.questionId, questionId), eq(forecasts.userId, userId)));
+    const isFirst = Number(prior?.n ?? 0) === 0;
+
     const [forecast] = await tx
       .insert(forecasts)
       .values({ questionId, userId, probability, rationale, createdAt: now })
       .returning();
-    return { ok: true, forecast };
+    return { ok: true, forecast, isFirst };
   });
 
-  if (result.ok) {
-    try {
-      await recordAggregateSnapshot(questionId);
-    } catch (err) {
-      console.error("recordAggregateSnapshot failed", err);
-    }
+  if (!result.ok) return result;
+  try {
+    await recordAggregateSnapshot(questionId);
+  } catch (err) {
+    console.error("recordAggregateSnapshot failed", err);
   }
-  return result;
+  try {
+    await awardForecastXp({
+      userId, questionId, forecastId: result.forecast.id, rationale, isFirstOnQuestion: result.isFirst,
+    });
+  } catch (err) {
+    console.error("awardForecastXp failed", err);
+  }
+  return { ok: true, forecast: result.forecast };
 }
 
 /** 해당 사용자의 이 질문 예측 이력, 오래된 순 */

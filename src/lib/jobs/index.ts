@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { aggregateSnapshots, apiUsage, jobRuns, loginAttempts, questions } from "@/db/schema";
 import { recordAggregateSnapshot } from "@/lib/scoring";
 import { runAbuseScan } from "@/lib/admin/abuse";
+import { ensureLeagueMembershipForActiveUsers, runWeeklyLeagueClose } from "@/lib/gamification";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -82,6 +83,8 @@ export async function runTick(now: Date = new Date()): Promise<TickResult> {
     jobs.push(await runJob("close_expired_questions", async () => ({ closedIds: await closeExpiredQuestions(now) })));
     jobs.push(await runJob("daily_snapshots", () => takeDailySnapshots(now)));
     jobs.push(await runJob("abuse_scan", () => runAbuseScan()));
+    jobs.push(await runJob("weekly_league_close", () => runWeeklyLeagueClose(now)));
+    jobs.push(await runJob("league_membership", () => ensureLeagueMembershipForActiveUsers(now)));
     jobs.push(await runJob("prune_old_rows", () => pruneOldRows(now)));
     return { skipped: false as const, startedAt: now.toISOString(), jobs };
   });

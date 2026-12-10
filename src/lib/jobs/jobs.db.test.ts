@@ -96,7 +96,7 @@ describe("runTick", () => {
     abuse.fail = false;
     expect(r.skipped).toBe(false);
     if (r.skipped) return;
-    expect(r.jobs.map((j) => j.job)).toEqual(["close_expired_questions", "daily_snapshots", "abuse_scan", "prune_old_rows"]);
+    expect(r.jobs.map((j) => j.job)).toEqual(["close_expired_questions", "daily_snapshots", "abuse_scan", "weekly_league_close", "league_membership", "prune_old_rows"]);
     expect(r.jobs.find((j) => j.job === "abuse_scan")).toMatchObject({ ok: false, details: { error: "scan boom" } });
     expect(r.jobs.find((j) => j.job === "prune_old_rows")!.ok).toBe(true);
     const rows = (await db.select().from(schema.jobRuns)).filter((x) => x.startedAt >= new Date(before.getTime() - 1000));
