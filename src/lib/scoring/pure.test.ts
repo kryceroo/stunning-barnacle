@@ -156,3 +156,40 @@ describe("rankRows", () => {
   });
   it("빈 배열", () => expect(rankRows([])).toEqual([]));
 });
+
+import {
+  buildCalibrationBins, calibrationBinIndex, calibrationBinLabel, cumulativeMeans,
+} from "./pure";
+
+describe("보정 구간·누적 평균 (3차)", () => {
+  it("구간 경계 매핑", () => {
+    const map = [[1, 0], [10, 0], [11, 1], [50, 4], [51, 5], [90, 8], [91, 9], [99, 9]];
+    for (const [p, b] of map) expect(calibrationBinIndex(p)).toBe(b);
+    expect(() => calibrationBinIndex(0)).toThrow(RangeError);
+    expect(() => calibrationBinIndex(100)).toThrow(RangeError);
+    expect(() => calibrationBinIndex(5.5)).toThrow(RangeError);
+  });
+  it("라벨", () => {
+    expect(calibrationBinLabel(0)).toBe("1–10%");
+    expect(calibrationBinLabel(4)).toBe("41–50%");
+    expect(calibrationBinLabel(9)).toBe("91–99%");
+    expect(() => calibrationBinLabel(10)).toThrow(RangeError);
+  });
+  it("구간 집계: 빈 구간 제외, 평균·비율", () => {
+    const bins = buildCalibrationBins([
+      { probability: 70, outcome: true }, { probability: 62, outcome: false }, { probability: 65, outcome: true },
+      { probability: 5, outcome: false },
+    ]);
+    expect(bins.map((b) => b.bin)).toEqual([0, 6]);
+    expect(bins[0]).toEqual({ bin: 0, label: "1–10%", forecasts: 1, meanForecast: 0.05, observedRate: 0 });
+    expect(bins[1].forecasts).toBe(3);
+    expect(bins[1].meanForecast).toBeCloseTo((70 + 62 + 65) / 300, 12);
+    expect(bins[1].observedRate).toBeCloseTo(2 / 3, 12);
+  });
+  it("빈 입력은 []", () => expect(buildCalibrationBins([])).toEqual([]));
+  it("누적 평균", () => {
+    expect(cumulativeMeans([])).toEqual([]);
+    const c = cumulativeMeans([0.4, 0.2, 0.0]);
+    expect(c[0]).toBeCloseTo(0.4, 12); expect(c[1]).toBeCloseTo(0.3, 12); expect(c[2]).toBeCloseTo(0.2, 12);
+  });
+});

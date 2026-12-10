@@ -3,16 +3,17 @@
  * 확률 표기: DB/입력은 1~99 정수(%), 이 모듈의 반환값은 0~1 실수.
  * 순수 함수는 ./pure 에 있고 여기서 re-export 한다 (테스트 용이성).
  */
-import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { aggregateSnapshots, forecasts, questionScores, questions, seasons, users } from "@/db/schema";
 import {
-  aggregate, eliteWeightFromStats, kstMonthRange, LEADERBOARD_MIN_QUESTIONS, rankRows, timeWeightedBrier,
+  aggregate, buildCalibrationBins, cumulativeMeans, eliteWeightFromStats, kstMonthRange, LEADERBOARD_MIN_QUESTIONS, rankRows, timeWeightedBrier,
 } from "./pure";
 
 export {
   brier, timeWeightedBrier, aggregate, eliteWeightFromStats, kstMonthRange, rankRows,
   ELITE_MIN_QUESTIONS, ELITE_BASELINE_BRIER, LEADERBOARD_MIN_QUESTIONS,
+  buildCalibrationBins, calibrationBinIndex, calibrationBinLabel, cumulativeMeans, CALIBRATION_BIN_COUNT,
 } from "./pure";
 
 export type AggregateNow = { mean: number; elite: number | null; forecasterCount: number; updatedAt: Date };
@@ -222,8 +223,52 @@ export type CalibrationBin = {
 };
 export type ScorePoint = { questionId: string; slug: string; title: string; resolvedAt: Date; brier: number; cumulativeMeanBrier: number };
 
-/** 사용자의 판정 질문별 최종(마감 직전) 예측을 10% 구간으로 묶은 보정 표. 판정 질문이 없으면 [] */
-export async function getUserCalibration(userId: string): Promise<CalibrationBin[]> { void userId; throw new Error("TODO 팀원1"); }
+/**
+ * 사용자의 판정 질문별 최종(마감 직전) 예측을 10% 구간으로 묶은 보정 표. 판정 질문이 없으면 []
+ * - status=resolved 이고 outcome 이 있는 질문만. 마감(closeAt) 이전 예측만 인정, 질문당 마지막 1건 (DISTINCT ON, 단일 쿼리).
+ * - 건수 0 인 구간은 제외.
+ */
+export async function getUserCalibration(userId: string): Promise<CalibrationBin[]> {
+  const rows = await db
+    .selectDistinctOn([forecasts.questionId], {
+      probability: forecasts.probability, outcome: questions.outcome,
+    })
+    .from(forecasts)
+    .innerJoin(questions, eq(questions.id, forecasts.questionId))
+    .where(and(
+      eq(forecasts.userId, userId),
+      eq(questions.status, "resolved"),
+      isNotNull(questions.outcome),
+      lt(forecasts.createdAt, questions.closeAt),
+    ))
+    .orderBy(forecasts.questionId, desc(forecasts.createdAt), desc(forecasts.id));
+  return buildCalibrationBins(rows.map((r) => ({ probability: r.probability, outcome: r.outcome === true })));
+}
 
-/** 판정 시각 오름차순 개인 점수 이력 + 누적 평균 브라이어 (그래프용). 최대 limit(기본 200)건 */
-export async function getUserScoreHistory(userId: string, limit?: number): Promise<ScorePoint[]> { void userId; void limit; throw new Error("TODO 팀원1"); }
+/**
+ * 판정 시각 오름차순 개인 점수 이력 + 누적 평균 브라이어 (그래프용). 최대 limit(기본 200)건.
+ * - annulled·미판정 질문 제외 (status=resolved 만).
+ * - 누적 평균은 "전체 이력 기준"(첫 판정부터 앞에서 평균)으로 계산한 뒤, 최근 limit 건만 잘라 반환한다.
+ *   따라서 잘린 구간의 첫 점도 그 이전 이력이 반영된 값이다.
+ * - 동일 resolvedAt 은 questionId 순으로 결정적 정렬.
+ */
+export async function getUserScoreHistory(userId: string, limit = 200): Promise<ScorePoint[]> {
+  if (!Number.isFinite(limit) || limit <= 0) return [];
+  const rows = await db
+    .select({
+      questionId: questions.id, slug: questions.slug, title: questions.title,
+      resolvedAt: questions.resolvedAt, brier: questionScores.brier,
+    })
+    .from(questionScores)
+    .innerJoin(questions, eq(questions.id, questionScores.questionId))
+    .where(and(
+      eq(questionScores.userId, userId), eq(questions.status, "resolved"), isNotNull(questions.resolvedAt),
+    ))
+    .orderBy(asc(questions.resolvedAt), asc(questions.id));
+  const cum = cumulativeMeans(rows.map((r) => r.brier));
+  const points: ScorePoint[] = rows.map((r, i) => ({
+    questionId: r.questionId, slug: r.slug, title: r.title,
+    resolvedAt: r.resolvedAt as Date, brier: r.brier, cumulativeMeanBrier: cum[i],
+  }));
+  return points.slice(-Math.floor(limit));
+}

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
-import { getUserStats } from "@/lib/scoring";
+import { getUserCalibration, getUserScoreHistory, getUserStats } from "@/lib/scoring";
+import { ScoreHistoryChart } from "@/components/forecast/ScoreHistoryChart";
+import { CalibrationChart } from "@/components/forecast/CalibrationChart";
 import { getUserPortfolio } from "@/lib/forecasts/service";
 import { formatBrier, formatDateKst } from "@/components/ui/format";
 
@@ -13,13 +15,24 @@ const STATUS_LABEL: Record<string, string> = {
 
 export default async function MePage() {
   const user = await requireUser();
-  const [stats, portfolio] = await Promise.all([getUserStats(user.id), getUserPortfolio(user.id)]);
+  // 섹션별 격리: 한 쿼리가 실패해도 나머지 화면은 그대로 보여준다.
+  const safe = async <T,>(fn: () => Promise<T>): Promise<T | null> => {
+    try { return await fn(); } catch (e) { console.error("[me] 섹션 조회 실패", e); return null; }
+  };
+  const [stats, portfolioRaw, history, calibration] = await Promise.all([
+    safe(() => getUserStats(user.id)), safe(() => getUserPortfolio(user.id)),
+    safe(() => getUserScoreHistory(user.id)), safe(() => getUserCalibration(user.id)),
+  ]);
+  const portfolio = portfolioRaw ?? [];
+  const sectionError = (name: string) => (
+    <p role="alert" className="rounded-lg bg-zinc-100 p-3 text-sm text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">{name}을(를) 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+  );
 
   const cards: [string, string][] = [
-    ["예측한 질문", String(stats.questionsForecasted)],
-    ["판정된 질문", String(stats.questionsScored)],
-    ["평균 브라이어", formatBrier(stats.meanBrier)],
-    ["전체 순위", stats.rankAll != null ? `${stats.rankAll}위` : "–"],
+    ["예측한 질문", stats ? String(stats.questionsForecasted) : "–"],
+    ["판정된 질문", stats ? String(stats.questionsScored) : "–"],
+    ["평균 브라이어", formatBrier(stats?.meanBrier)],
+    ["전체 순위", stats?.rankAll != null ? `${stats.rankAll}위` : "–"],
   ];
 
   return (
@@ -39,9 +52,22 @@ export default async function MePage() {
       </section>
       <p className="-mt-3 text-xs text-zinc-500">브라이어는 낮을수록 정확하며 50% 찍기 = 0.250 입니다. 순위는 판정 질문 5개 이상부터 부여됩니다.</p>
 
+      <section aria-labelledby="accuracy-h" data-testid="personal-accuracy" className="flex flex-col gap-5">
+        <h2 id="accuracy-h" className="font-medium">개인 정확도</h2>
+        <div>
+          <h3 className="mb-2 text-sm font-medium">점수 이력 (누적 평균 브라이어)</h3>
+          {history ? <ScoreHistoryChart values={history.map((h) => h.cumulativeMeanBrier)} /> : sectionError("점수 이력")}
+        </div>
+        <div>
+          <h3 className="mb-1 text-sm font-medium">보정 (내 확률 vs 실제 결과)</h3>
+          <p className="mb-2 text-xs text-zinc-500">예를 들어 내가 70%라고 예측한 질문들 중 실제로 YES 로 판정된 비율입니다. 대각선에 가까울수록 잘 보정된 예측입니다.</p>
+          {calibration ? <CalibrationChart bins={calibration} /> : sectionError("보정 표")}
+        </div>
+      </section>
+
       <section>
         <h2 className="mb-2 font-medium">내 예측 포트폴리오</h2>
-        {portfolio.length === 0 ? (
+        {portfolioRaw === null ? sectionError("포트폴리오") : portfolio.length === 0 ? (
           <p className="rounded-lg border border-dashed border-zinc-300 py-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
             아직 예측한 질문이 없습니다. <Link href="/" className="underline">질문 둘러보기</Link>
           </p>

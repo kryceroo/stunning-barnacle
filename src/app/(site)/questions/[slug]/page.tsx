@@ -10,6 +10,7 @@ import { and, eq } from "drizzle-orm";
 import { ProbabilityChart } from "@/components/charts/ProbabilityChart";
 import { EmbedCode } from "@/components/charts/EmbedCode";
 import { siteOrigin } from "@/lib/site";
+import { ShareButton } from "@/components/forecast/ShareButton";
 import { ForecastForm } from "@/components/forecast/ForecastForm";
 import { DisputeForm } from "@/components/forecast/DisputeForm";
 import { CategoryChip } from "@/components/ui/CategoryChip";
@@ -21,11 +22,7 @@ export const dynamic = "force-dynamic";
 
 const isPastClose = (d: Date) => d.getTime() <= Date.now();
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  const q = await getQuestionBySlug(slug);
-  return { title: q?.title ?? "질문" };
-}
+export { generateQuestionMetadata as generateMetadata } from "./metadata";
 
 export default async function QuestionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -54,6 +51,11 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
     dispute = await canDispute(q.id, user!.id);
   }
 
+  const origin = await siteOrigin();
+  const shareText = aggregate?.mean != null
+    ? `${q.title} — 현재 평균 예측 ${Math.round(aggregate.mean * 100)}%`
+    : q.title;
+
   const meta: [string, string][] = [
     ["예측 마감", formatDateKst(q.closeAt)],
     ["판정 예정일", formatDateKst(q.resolveBy)],
@@ -65,6 +67,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
         <CategoryChip category={q.category} />
         <h1 className="text-2xl font-semibold leading-snug">{q.title}</h1>
         {q.description && <p className="whitespace-pre-line text-sm text-zinc-600 dark:text-zinc-400">{q.description}</p>}
+        <div><ShareButton title={q.title} text={shareText} url={`${origin}/questions/${q.slug}`} /></div>
       </header>
 
       {resolved && (
@@ -96,7 +99,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ slug:
           <p className="text-xs text-zinc-500">
             정예 예측은 판정 질문 5개 이상인 예측자를 과거 정확도로 가중한 값입니다.
           </p>
-          <EmbedCode slug={q.slug} origin={await siteOrigin()} />
+          <EmbedCode slug={q.slug} origin={origin} />
         </div>
         <div>
           <ForecastForm slug={q.slug} action={submitForecastAction} loggedIn={loggedIn} closed={closed} initial={myCurrent} />

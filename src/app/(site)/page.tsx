@@ -21,10 +21,11 @@ const EMPTY: Record<string, string> = {
   resolved: "판정이 끝난 질문이 아직 없습니다.",
 };
 
-type SP = { category?: string; status?: string };
+type SP = { category?: string; status?: string; q?: string };
 
-function href(category: string | undefined, status: string) {
+function href(category: string | undefined, status: string, query?: string) {
   const q = new URLSearchParams();
+  if (query) q.set("q", query);
   if (category) q.set("category", category);
   if (status !== "open") q.set("status", status);
   const s = q.toString();
@@ -37,7 +38,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     ? (sp.category as Category) : undefined;
   const tab = STATUS_TABS.find((t) => t.key === sp.status) ?? STATUS_TABS[0];
 
-  const questions = await listQuestions({ status: tab.status, category, limit: 50 });
+  const search = (sp.q ?? "").trim().slice(0, 100);
+  const fetched = await listQuestions({ status: tab.status, category, limit: 50 });
+  // 한계: listQuestions 는 검색 조건을 받지 않으므로(시그니처 고정) 가져온 최대 50건 안에서만
+  // 제목 부분일치(대소문자 무시)로 거른다. 50건 밖의 질문은 검색되지 않는다.
+  const needle = search.toLowerCase();
+  const questions = needle ? fetched.filter((q) => q.title.toLowerCase().includes(needle)) : fetched;
 
   return (
     <div className="flex flex-col gap-5">
@@ -48,19 +54,28 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </p>
       </header>
 
+      <form action="/" method="get" role="search" className="flex gap-2">
+        {category && <input type="hidden" name="category" value={category} />}
+        {tab.key !== "open" && <input type="hidden" name="status" value={tab.key} />}
+        <label htmlFor="q" className="sr-only">질문 제목 검색</label>
+        <input id="q" name="q" type="search" defaultValue={search} placeholder="질문 제목 검색" maxLength={100}
+          className="min-w-0 flex-1 rounded-md border border-zinc-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-700 dark:bg-transparent" />
+        <button type="submit" className="rounded-md bg-zinc-900 px-4 py-2 text-sm text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-zinc-100 dark:text-zinc-900">검색</button>
+      </form>
+
       <div className="flex flex-col gap-3">
-        <Tabs label="질문 상태" items={STATUS_TABS.map((t) => ({ label: t.label, href: href(category, t.key), active: t.key === tab.key }))} />
+        <Tabs label="질문 상태" items={STATUS_TABS.map((t) => ({ label: t.label, href: href(category, t.key, search), active: t.key === tab.key }))} />
         <Tabs size="sm" label="분야" items={[
-          { label: "전체 분야", href: href(undefined, tab.key), active: !category },
+          { label: "전체 분야", href: href(undefined, tab.key, search), active: !category },
           ...categoryEnum.enumValues.map((c) => ({
-            label: CATEGORY_LABELS[c], href: href(c, tab.key), active: c === category,
+            label: CATEGORY_LABELS[c], href: href(c, tab.key, search), active: c === category,
           })),
         ]} />
       </div>
 
       {questions.length === 0 ? (
         <p className="rounded-lg border border-dashed border-zinc-300 py-16 text-center text-sm text-zinc-500 dark:border-zinc-700">
-          {EMPTY[tab.key]}
+          {search ? `"${search}"에 해당하는 질문이 없습니다.` : EMPTY[tab.key]}
         </p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">

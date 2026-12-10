@@ -104,3 +104,20 @@ export async function reopenAction(_: ActionState, fd: FormData): Promise<Action
   revalidatePath(`/admin/questions/${id}`);
   return toState(r, "결과를 정정하고 재채점했습니다");
 }
+
+/** 목록에서 고른 초안을 한꺼번에 공개 (각각 publishQuestion 재사용, 부분 성공 허용) */
+export async function publishSelectedAction(_: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const ids = [...new Set(fd.getAll("ids").map(String).filter(isUuid))].slice(0, 100);
+  if (!ids.length) return { error: "공개할 초안을 선택하세요" };
+  let ok = 0;
+  const failed: string[] = [];
+  for (const id of ids) {
+    const r = await publishQuestion(id);
+    if (r.ok) ok++;
+    else failed.push(`${id.slice(0, 8)}: ${r.message}`);
+  }
+  revalidatePath("/admin/questions"); revalidatePath("/admin");
+  const summary = `${ids.length}건 중 ${ok}건 공개, ${failed.length}건 실패`;
+  return failed.length ? { error: `${summary} — ${failed.join(" / ")}`, message: undefined } : { message: summary };
+}

@@ -119,3 +119,55 @@ export function rankRows<T extends { userId: string; meanBrier: number; question
     return { ...r, rank };
   });
 }
+
+/* ───────── 3차: 보정 표·점수 이력 순수 계산 ───────── */
+
+export const CALIBRATION_BIN_COUNT = 10;
+
+/** 확률(1~99 정수 %) → 구간 0~9. 1~10→0, 11~20→1, …, 91~99→9. 범위 밖이면 RangeError */
+export function calibrationBinIndex(probability: number): number {
+  if (!Number.isInteger(probability) || probability < 1 || probability > 99) {
+    throw new RangeError(`확률은 1~99 정수여야 합니다: ${probability}`);
+  }
+  return Math.min(CALIBRATION_BIN_COUNT - 1, Math.floor((probability - 1) / 10));
+}
+
+/** 구간 라벨: 0→"1–10%", 1→"11–20%", …, 9→"91–99%" (en dash) */
+export function calibrationBinLabel(bin: number): string {
+  if (!Number.isInteger(bin) || bin < 0 || bin >= CALIBRATION_BIN_COUNT) throw new RangeError(`구간은 0~9: ${bin}`);
+  const lo = bin * 10 + 1;
+  const hi = bin === CALIBRATION_BIN_COUNT - 1 ? 99 : (bin + 1) * 10;
+  return `${lo}–${hi}%`;
+}
+
+/**
+ * 질문당 1건의 (최종 예측, 결과) 를 구간별로 집계. 건수 0 구간은 제외, bin 오름차순.
+ * meanForecast·observedRate 는 0~1.
+ */
+export function buildCalibrationBins(items: { probability: number; outcome: boolean }[]): {
+  bin: number; label: string; forecasts: number; meanForecast: number; observedRate: number;
+}[] {
+  const acc = Array.from({ length: CALIBRATION_BIN_COUNT }, () => ({ n: 0, pSum: 0, yes: 0 }));
+  for (const it of items) {
+    const a = acc[calibrationBinIndex(it.probability)];
+    a.n += 1;
+    a.pSum += it.probability;
+    if (it.outcome) a.yes += 1;
+  }
+  const out = [];
+  for (let bin = 0; bin < acc.length; bin++) {
+    const a = acc[bin];
+    if (a.n === 0) continue;
+    out.push({
+      bin, label: calibrationBinLabel(bin), forecasts: a.n,
+      meanForecast: a.pSum / (a.n * 100), observedRate: a.yes / a.n,
+    });
+  }
+  return out;
+}
+
+/** 시간순 브라이어 배열 → 각 시점까지의 누적(앞에서부터) 평균 */
+export function cumulativeMeans(briers: number[]): number[] {
+  let sum = 0;
+  return briers.map((b, i) => { sum += b; return sum / (i + 1); });
+}

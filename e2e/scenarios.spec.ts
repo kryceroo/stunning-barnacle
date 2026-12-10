@@ -143,3 +143,42 @@ test("⑩ 로그인 후 next 외부 주소는 무시", async ({ page }) => {
   await login(page, "user01@seed.local", "demo1234", "/leaderboard");
   await page.waitForURL("**/leaderboard");
 });
+
+test("⑪ 홈 제목 검색", async ({ page }) => {
+  await page.goto("/");
+  const cards = page.locator("ul a[href^='/questions/']");
+  await expect(cards.first()).toBeVisible();
+  const all = await cards.count();
+  const title = (await cards.first().locator("h2").innerText()).trim();
+  const word = title.split(/\s+/).find((w) => w.length >= 2) ?? title.slice(0, 2);
+
+  await page.getByLabel("질문 제목 검색").fill(word);
+  await page.getByRole("button", { name: "검색", exact: true }).click();
+  await expect(page).toHaveURL(/q=/);
+  const found = await page.locator("ul a[href^='/questions/']").count();
+  expect(found).toBeGreaterThan(0);
+  expect(found).toBeLessThanOrEqual(all);
+  await expect(page.locator("ul a[href^='/questions/'] h2").first()).toContainText(word);
+
+  await page.getByLabel("질문 제목 검색").fill(`없는-제목-${uniq()}`);
+  await page.getByRole("button", { name: "검색", exact: true }).click();
+  await expect(page.getByText("해당하는 질문이 없습니다")).toBeVisible();
+});
+
+test("⑫ /me 개인 정확도 섹션 (시드 사용자)", async ({ page }) => {
+  await login(page, "user01@seed.local", "demo1234", "/me");
+  await expect(page).toHaveURL(/\/me/);
+  const section = page.getByTestId("personal-accuracy");
+  await expect(section.getByRole("heading", { name: "개인 정확도" })).toBeVisible();
+  await expect(section.getByText("점수 이력")).toBeVisible();
+  await expect(section.getByText("보정 (내 확률 vs 실제 결과)")).toBeVisible();
+  await expect(section.getByText("불러오지 못했습니다")).toHaveCount(0);
+});
+
+test("⑬ 질문 상세 공유 버튼: 링크 복사 폴백", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript(() => { Object.defineProperty(navigator, "share", { value: undefined, configurable: true }); });
+  await openFirstOpenQuestion(page);
+  await page.getByRole("button", { name: "공유하기" }).click();
+  await expect(page.getByText("복사됨")).toBeVisible();
+});
