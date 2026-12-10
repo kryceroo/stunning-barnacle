@@ -5,11 +5,13 @@
  *  - 국내 공직선거 질문 금지 → category 에 국내 선거가 없다.
  */
 import {
-  pgTable, uuid, text, integer, boolean, timestamp, real, jsonb,
+  pgTable, uuid, text, integer, boolean, timestamp, real, jsonb, date,
   primaryKey, index, uniqueIndex, pgEnum,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["user", "admin"]);
+/** 무료 | 유료(만 19세 이상 + 본인인증). 유료는 분석·편의 기능만, 출제권·경품 자격과 무관 */
+export const membershipEnum = pgEnum("membership", ["free", "plus"]);
 
 export const categoryEnum = pgEnum("category", [
   "us_china",        // 미·중 관계
@@ -35,6 +37,10 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   displayName: text("display_name").notNull().unique(),
   role: roleEnum("role").notNull().default("user"),
+  /** 자가신고 출생연도 — 연령 정책용(최소 수집). 기존 계정은 null */
+  birthYear: integer("birth_year"),
+  membership: membershipEnum("membership").notNull().default("free"),
+  membershipSince: timestamp("membership_since", { withTimezone: true }),
   signupIp: text("signup_ip"),
   /** 경품 수령 시에만 본인인증. 인증 완료 시각 */
   identityVerifiedAt: timestamp("identity_verified_at", { withTimezone: true }),
@@ -240,3 +246,65 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   japan_europe: "일본·유럽 정치",
   rates_tariffs: "금리·관세",
 };
+
+/* ───────── 게임 요소 (4차) — 규칙 상수는 src/lib/gamification/rules.ts ───────── */
+
+/** 경험치 이벤트 — (사용자, 종류, 참조) 유일 → 멱등 지급. kind: forecast | rationale | settle | contrarian */
+export const xpEvents = pgTable("xp_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  /** 보통 questionId */
+  refId: text("ref_id").notNull().default(""),
+  xp: integer("xp").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("xp_events_unique").on(t.userId, t.kind, t.refId),
+  index("xp_events_user_time_idx").on(t.userId, t.createdAt),
+]);
+
+export const userProgress = pgTable("user_progress", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  totalXp: integer("total_xp").notNull().default(0),
+  /** 0=브론즈 … 5=마스터 */
+  leagueTier: integer("league_tier").notNull().default(0),
+  streakWeeks: integer("streak_weeks").notNull().default(0),
+  bestStreakWeeks: integer("best_streak_weeks").notNull().default(0),
+  streakFreezes: integer("streak_freezes").notNull().default(0),
+  /** 연속 기록에 마지막으로 반영된 주의 월요일(KST) */
+  lastStreakWeek: date("last_streak_week", { mode: "string" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 주간 리그 조 (같은 주·같은 티어, 최대 30명) */
+export const leagueCohorts = pgTable("league_cohorts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** 해당 주 월요일(KST) YYYY-MM-DD */
+  weekStart: date("week_start", { mode: "string" }).notNull(),
+  tier: integer("tier").notNull(),
+  /** open | closed */
+  status: text("status").notNull().default("open"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("league_cohorts_week_tier_idx").on(t.weekStart, t.tier)]);
+
+export const leagueMembers = pgTable("league_members", {
+  cohortId: uuid("cohort_id").notNull().references(() => leagueCohorts.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  weekStart: date("week_start", { mode: "string" }).notNull(),
+  /** 주 마감 시 확정. 진행 중에는 xp_events 로 실시간 계산 */
+  finalXp: integer("final_xp"),
+  finalRank: integer("final_rank"),
+  /** promoted | demoted | stayed */
+  result: text("result"),
+}, (t) => [
+  primaryKey({ columns: [t.cohortId, t.userId] }),
+  uniqueIndex("league_members_user_week").on(t.userId, t.weekStart),
+]);
+
+/** 배지 — 결정적 조건으로만 지급(랜덤 없음). (사용자, 배지, 참조) 유일 */
+export const userBadges = pgTable("user_badges", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  badgeKey: text("badge_key").notNull(),
+  ref: text("ref").notNull().default(""),
+  earnedAt: timestamp("earned_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.badgeKey, t.ref] })]);

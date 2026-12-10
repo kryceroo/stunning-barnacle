@@ -6,6 +6,8 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, verifyPassword } from "./password";
 import { clientIp, createSession, destroySession } from "./session";
+import { canSignUp } from "@/lib/policy/age";
+import { checkUserText } from "@/lib/compliance";
 import { loginBlocked, recordLoginAttempt } from "./throttle";
 
 /** 존재하지 않는 계정용 더미 bcrypt 해시 (실제 bcrypt cost 10 해시) */
@@ -18,18 +20,23 @@ const signupSchema = z.object({
   password: z.string().min(8, "비밀번호는 8자 이상"),
   displayName: z.string().trim().min(2, "닉네임은 2자 이상").max(20, "닉네임은 20자 이하")
     .regex(/^[\p{L}\p{N}_-]+$/u, "닉네임은 글자·숫자·_·- 만"),
+  birthYear: z.coerce.number({ message: "출생연도를 선택해 주세요" }).int(),
   agree: z.literal("on", { message: "이용약관과 예측 규칙에 동의해야 합니다" }),
 });
 
 export async function signup(_: AuthState, fd: FormData): Promise<AuthState> {
   const parsed = signupSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { email, password, displayName } = parsed.data;
+  const { email, password, displayName, birthYear } = parsed.data;
+  const age = canSignUp(birthYear);
+  if (!age.ok) return { error: age.reason };
+  const nameCheck = checkUserText(displayName);
+  if (!nameCheck.ok) return { error: "사용할 수 없는 닉네임입니다: " + nameCheck.issues[0].message };
   const dup = await db.select({ id: users.id }).from(users)
     .where(or(eq(users.email, email), eq(users.displayName, displayName))).limit(1);
   if (dup.length) return { error: "이미 사용 중인 이메일 또는 닉네임입니다" };
   const [u] = await db.insert(users).values({
-    email, displayName, passwordHash: await hashPassword(password), signupIp: await clientIp(),
+    email, displayName, birthYear, passwordHash: await hashPassword(password), signupIp: await clientIp(),
   }).returning({ id: users.id });
   await createSession(u.id);
   redirect("/");

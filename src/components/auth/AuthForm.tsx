@@ -20,6 +20,12 @@ export function AuthForm({ mode, action, next }: Props) {
       {mode === "signup" && (
         <input className={input} name="displayName" aria-label="닉네임" placeholder="닉네임 (순위표에 공개)" required />
       )}
+      {mode === "signup" && (
+        <select className={input} name="birthYear" aria-label="출생연도" defaultValue="" required>
+          <option value="" disabled>출생연도 (연령 확인용, 비공개)</option>
+          {Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i).map((y) => <option key={y} value={y}>{y}년</option>)}
+        </select>
+      )}
       <input className={input} name="password" type="password" aria-label="비밀번호" placeholder="비밀번호 (8자 이상)" required
         autoComplete={mode === "login" ? "current-password" : "new-password"} />
       {mode === "signup" && (

@@ -10,6 +10,7 @@ export async function SiteHeader() {
         <Link href="/" className="font-semibold">국제정세 예측</Link>
         <Link href="/">질문</Link>
         <Link href="/leaderboard">순위</Link>
+        <Link href="/league">리그</Link>
         <Link href="/dashboard">대시보드</Link>
         <Link href="/rules">규칙</Link>
         <Link href="/developers" className="hidden sm:inline">데이터 API</Link>

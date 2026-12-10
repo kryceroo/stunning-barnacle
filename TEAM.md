@@ -92,3 +92,19 @@ DB: `postgres://forecast:forecast@localhost:5432/forecast` (테스트: `forecast
 | **팀원2** | `/me` 개인 정확도 그래프·보정 표, 질문 공유 버튼, 알림 설정 없이 가능한 범위의 이용자 화면 |
 | **팀원3** | `src/lib/admin/bulk.ts`, `/admin/questions/import`, 질문 생성 폼의 템플릿 선택 |
 | **팀원4** | SEO·공유: `src/app/sitemap.ts`, `robots.ts`, OG 이미지(`src/app/(site)/questions/[slug]/opengraph-image.tsx`), 메타데이터(해당 파일 한정 수정 허용) |
+
+---
+
+## 4차 작업 (게임화 A단계 + 연령 정책)
+
+**결정(사용자)**: 무료 가입은 누구나, 유료 가입은 만 19세 이상. 나머지는 팀장 권고안.
+**팀장 보정**: 만 14세 미만은 법정대리인 동의 절차 구현 전까지 가입 차단 (`MIN_SIGNUP_AGE`, `src/lib/policy/age.ts`). 유료=편의 기능만, 출제권·경품·순위와 완전 분리. 결제 연동은 아직 없음(자격 게이트만).
+**레드라인**: 돈으로 등급·XP 구매 불가 / 무작위 보상(뽑기·랜덤박스·확률형) 금지 / 참여 XP 는 주간 상한, 정확도가 핵심 / 경품은 만 19세+본인인증만 (`canClaimPrize`).
+**팀장 소유(수정 금지)**: `src/lib/policy/age.ts`, `src/lib/gamification/rules.ts`(+test), `src/db/schema.ts` 4차 테이블, 가입 폼/액션, 헤더.
+
+| 역할 | 소유 파일 |
+| --- | --- |
+| **팀원1** | `src/lib/gamification/index.ts` 구현(+테스트), `submitForecast`/`scoreResolvedQuestion`/`runTick` 훅 연결 |
+| **팀원2** | `/league`, `/me` 게임화 섹션(레벨·XP·티어·스트릭·배지), `/u/[name]` 공개 프로필, `e2e/helpers.ts` 가입 헬퍼(출생연도 필수) |
+| **팀원3** | `/admin/members`(유료 회원 지정은 `canSubscribe` 통과 시만), `markAwardStatus` 에 `canClaimPrize` 검사, 리그 제외(banned/flagged) |
+| **팀원4** | 규칙·약관·개인정보 문서 갱신(출생연도 수집, 만 14세 미만 제한, 유료 19+, 리그·XP 규칙은 rules.ts 상수에서 생성), 컴플라이언스 금칙어(뽑기·랜덤박스·가챠·확률형), `docs/legal-questions.md`, 시드 birthYear |
