@@ -1,9 +1,11 @@
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { aggregateSnapshots, apiUsage, jobRuns, loginAttempts, questions } from "@/db/schema";
+import { aggregateSnapshots, apiUsage, forecasts, hostRights, jobRuns, loginAttempts, questions, users } from "@/db/schema";
 import { recordAggregateSnapshot } from "@/lib/scoring";
 import { runAbuseScan } from "@/lib/admin/abuse";
 import { ensureLeagueMembershipForActiveUsers, runWeeklyLeagueClose } from "@/lib/gamification";
+import { awardHostXp, ensureHostRights } from "@/lib/hosting";
+import { expireAndPurgeConsents } from "@/lib/guardian";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -52,6 +54,28 @@ export async function pruneOldRows(now: Date): Promise<{ apiUsage: number; login
   return { apiUsage: a.length, loginAttempts: l.length };
 }
 
+/** 최근 활동(예측 28일) 사용자 중 출제권이 없는 사람에게 자격 충족 시 자동 부여. 정지 사용자는 건드리지 않음 */
+export async function ensureHostRightsForActiveUsers(now: Date): Promise<{ checked: number }> {
+  const since = new Date(now.getTime() - 28 * DAY);
+  const rows = await db.execute<{ id: string }>(sql`
+    select u.id from ${users} u
+    where u.banned = false
+      and not exists (select 1 from ${hostRights} h where h.user_id = u.id)
+      and exists (select 1 from ${forecasts} f where f.user_id = u.id and f.created_at >= ${since.toISOString()}::timestamptz)
+    order by u.created_at, u.id
+    limit 500`);
+  let checked = 0;
+  for (const r of rows) {
+    try {
+      await ensureHostRights(r.id, now);
+    } catch (e) {
+      console.error("ensureHostRights 실패", r.id, e);
+    }
+    checked++;
+  }
+  return { checked };
+}
+
 export type TickJobResult = { job: string; ok: boolean; details: Record<string, unknown> };
 export type TickResult = { skipped: true } | { skipped: false; startedAt: string; jobs: TickJobResult[] };
 
@@ -86,6 +110,9 @@ export async function runTick(now: Date = new Date()): Promise<TickResult> {
     jobs.push(await runJob("weekly_league_close", () => runWeeklyLeagueClose(now)));
     jobs.push(await runJob("league_membership", () => ensureLeagueMembershipForActiveUsers(now)));
     jobs.push(await runJob("prune_old_rows", () => pruneOldRows(now)));
+    jobs.push(await runJob("host_rights", () => ensureHostRightsForActiveUsers(now)));
+    jobs.push(await runJob("host_xp", () => awardHostXp(now)));
+    jobs.push(await runJob("guardian_expire", () => expireAndPurgeConsents(now)));
     return { skipped: false as const, startedAt: now.toISOString(), jobs };
   });
 }

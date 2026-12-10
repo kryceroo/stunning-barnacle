@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { desc, eq, max, ne } from "drizzle-orm";
+import { and, desc, eq, isNull, max, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { aggregateSnapshots, questions } from "@/db/schema";
 import { absoluteUrl, questionPath } from "@/lib/seo";
@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })
     .from(questions)
     .leftJoin(aggregateSnapshots, eq(aggregateSnapshots.questionId, questions.id))
-    .where(ne(questions.status, "draft"))
+    .where(and(ne(questions.status, "draft"), isNull(questions.hiddenAt)))
     .groupBy(questions.id)
     .orderBy(desc(questions.createdAt));
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkNickname, checkQuestionCompliance, checkUserText } from "./index";
+import { checkHostedQuestionCompliance, checkNickname, checkQuestionCompliance, checkUserText } from "./index";
 
 const q = (title: string, description = "", resolutionCriteria = "공식 발표 기준") =>
   checkQuestionCompliance({ title, description, resolutionCriteria });
@@ -103,5 +103,100 @@ describe("게임화 금칙어", () => {
   );
   it("예측 질문에서 '확률' 은 통과", () => {
     expect(q("연준이 금리를 인하할 확률이 높을까?").ok).toBe(true);
+  });
+});
+
+describe("checkHostedQuestionCompliance", () => {
+  const h = (o: Partial<{ title: string; description: string; resolutionCriteria: string; resolutionSource: string }> = {}) =>
+    checkHostedQuestionCompliance({
+      title: "연준이 다음 FOMC에서 기준금리를 인하할까?", description: "", resolutionCriteria: "FOMC 공식 성명 기준", resolutionSource: "연준 공식 발표", ...o,
+    });
+  const codes = (o: Parameters<typeof h>[0]) => h(o).map((i) => i.code);
+
+  it.each([
+    {},
+    { title: "러시아·우크라이나 휴전 합의가 12월 안에 체결될까?" },
+    { title: "한국은행이 기준금리를 0.25%포인트 인하할까?" },
+    { title: "미국 10년물 국채 수익률이 5%를 넘을까?" },
+    { title: "러시아가 전쟁 보상금 지급에 합의할까?" },
+    { title: "이란 자산 계좌 동결이 해제될까?" },
+    { title: "중국이 러시아를 후원하는 새 협정을 맺을까?" },
+    { title: "러시아가 텔레그램을 차단할까?" },
+    { title: "미 연준 의장이 25bp 인하를 발표할까?" },
+    { title: "푸틴 대통령이 올해 안에 젤렌스키 대통령과 회담할까?" },
+    { title: "노벨 평화상 수상자가 북한 문제를 언급할까?" },
+    { resolutionSource: "https://www.reuters.com/world 또는 연합뉴스 보도" },
+    { resolutionSource: "연준 공식 발표 (federalreserve.gov)" },
+    { description: "U.S.-China 관계와 e.g. 관세 협상. 2.5% 이상 인상 여부" },
+  ])("정상 질문 통과 %j", (o) => {
+    expect(h(o)).toEqual([]);
+  });
+
+  it("운영 출제 검사 이슈를 포함한다", () => {
+    expect(codes({ title: "다음 대선에서 국민의힘이 승리할까?" })).toContain("domestic_election");
+    expect(codes({ title: "이 질문 베팅 가능?" })).toContain("banned_term");
+    expect(codes({ title: "A 전 장관이 구속될까?" })).toContain("personal_allegation");
+  });
+
+  it.each([
+    "정답자 전원에게 경품을 드립니다",
+    "맞히면 상금 10만원 지급",
+    "참여자에게 포인트 지급 이벤트",
+    "예측에 참여하면 보상이 있습니다",
+    "입금 확인 후 참여 가능",
+    "계좌번호 1234-56-7890 으로 송금",
+    "후원 계좌 문의",
+    "후원해 주세요",
+    "고수익 보장",
+    "수익 인증 이벤트",
+    "경 품 이벤트",
+    "기프티콘 증정",
+    "Giveaway for winners",
+  ])("경품·금전 유도 차단: %s", (t) => {
+    expect(codes({ title: t })).toContain("hosted_reward");
+    expect(codes({ description: t })).toContain("hosted_reward");
+  });
+
+  it.each([
+    "https://example.com/a",
+    "http://bit.ly/abc",
+    "www.example.net",
+    "자세한 내용은 example.com 참고",
+    "t.me/channel",
+    "example (dot) com",
+  ])("제목·설명·기준의 외부 링크 차단: %s", (t) => {
+    expect(codes({ title: `질문 ${t}` })).toContain("hosted_link");
+    expect(codes({ description: t })).toContain("hosted_link");
+    expect(codes({ resolutionCriteria: t })).toContain("hosted_link");
+  });
+
+  it("판정 출처는 링크 1개까지", () => {
+    expect(codes({ resolutionSource: "https://a.example.com/x" })).toEqual([]);
+    expect(codes({ resolutionSource: "https://a.example.com/x, https://b.example.org/y" })).toEqual(["hosted_link"]);
+    expect(codes({ resolutionSource: "https://a.example.com/x www.b.example.org" })).toContain("hosted_link");
+  });
+
+  it.each([
+    "010-1234-5678", "01012345678", "010 1234 5678", "010.1234.5678", "02-123-4567",
+    "문의 abc@example.com", "카톡 아이디 abc", "카 톡 으로 연락", "텔레그램 문의", "오픈채팅방 참여", "오픈 채팅 링크",
+  ])("연락처·메신저 차단: %s", (t) => {
+    expect(codes({ description: t })).toContain("hosted_contact");
+    expect(codes({ resolutionSource: t })).toContain("hosted_contact");
+  });
+
+  it.each([
+    "홍길동 의원은 쓰레기다",
+    "김철수 대표는 사기꾼이다",
+    "박영희 장관은 매국노인가",
+    "이 병신 같은 총리가 사임할까?",
+    "President Smith is a traitor",
+  ])("개인 비방 차단: %s", (t) => {
+    expect(codes({ title: t })).toContain("hosted_attack");
+  });
+
+  it("이슈에는 match 와 한국어 message 가 있다", () => {
+    const [i] = h({ title: "경품 이벤트" });
+    expect(i.match).toBe("경품");
+    expect(i.message).toMatch(/경품/);
   });
 });

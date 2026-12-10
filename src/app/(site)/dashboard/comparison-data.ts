@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { aggregateSnapshots, questions } from "@/db/schema";
 import { getClosingBenchmarks } from "@/lib/benchmarks";
@@ -9,7 +9,7 @@ export async function loadComparison(): Promise<ComparisonReport> {
   const resolved = await db
     .select({ id: questions.id, closeAt: questions.closeAt, outcome: questions.outcome })
     .from(questions)
-    .where(and(eq(questions.status, "resolved"), isNotNull(questions.outcome)));
+    .where(and(eq(questions.status, "resolved"), isNotNull(questions.outcome), isNull(questions.hiddenAt)));
   if (resolved.length === 0) return buildComparison([], []);
   const ids = resolved.map((r) => r.id);
   const snaps = await db

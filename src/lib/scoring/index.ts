@@ -3,7 +3,7 @@
  * 확률 표기: DB/입력은 1~99 정수(%), 이 모듈의 반환값은 0~1 실수.
  * 순수 함수는 ./pure 에 있고 여기서 re-export 한다 (테스트 용이성).
  */
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { aggregateSnapshots, forecasts, questionScores, questions, seasons, users } from "@/db/schema";
 import {
@@ -55,7 +55,7 @@ export async function getEliteWeights(userIds: string[]): Promise<Map<string, nu
 }
 
 /**
- * 현재 예측(사용자별 최신, 차단 사용자 제외)으로 집계를 계산해 aggregate_snapshots 에 저장하고 반환.
+ * 현재 예측(사용자별 최신, 차단·보호자 제한 사용자 제외)으로 집계를 계산해 aggregate_snapshots 에 저장하고 반환.
  * 예측자가 0명이면 저장하지 않고 { mean: 0.5, elite: null, forecasterCount: 0 } 를 반환한다.
  */
 export async function recordAggregateSnapshot(questionId: string): Promise<AggregateNow> {
@@ -63,7 +63,7 @@ export async function recordAggregateSnapshot(questionId: string): Promise<Aggre
     .selectDistinctOn([forecasts.userId], { userId: forecasts.userId, probability: forecasts.probability })
     .from(forecasts)
     .innerJoin(users, eq(users.id, forecasts.userId))
-    .where(and(eq(forecasts.questionId, questionId), eq(users.banned, false)))
+    .where(and(eq(forecasts.questionId, questionId), eq(users.banned, false), notInArray(users.guardianStatus, ["pending", "rejected"])))
     .orderBy(forecasts.userId, desc(forecasts.createdAt), desc(forecasts.id));
 
   const weights = await getEliteWeights(latest.map((l) => l.userId));
@@ -151,7 +151,8 @@ async function settleGamification(questionId: string): Promise<void> {
 }
 
 async function computeLeaderboard(q: LeaderboardQuery): Promise<LeaderboardRow[]> {
-  const conds = [eq(questions.status, "resolved"), eq(users.banned, false)];
+  // 차단·보호자 동의 전/거부 사용자는 순위에서 제외
+  const conds = [eq(questions.status, "resolved"), eq(users.banned, false), notInArray(users.guardianStatus, ["pending", "rejected"])];
   let minQuestions: number = LEADERBOARD_MIN_QUESTIONS.all;
 
   if (q.period === "month") {
@@ -187,7 +188,7 @@ async function computeLeaderboard(q: LeaderboardQuery): Promise<LeaderboardRow[]
 
 /**
  * 리더보드. 기간 내 "판정(resolvedAt)된" 질문의 평균 브라이어 오름차순.
- * 최소 판정 질문 수: all 5 / month 3 / season 5. 차단 사용자 제외.
+ * 최소 판정 질문 수: all 5 / month 3 / season 5. 차단·보호자 제한(pending/rejected) 사용자 제외.
  * 동점(평균 브라이어 동일)은 같은 순위(1,1,3), 표시 순서는 질문 수 많은 순 → userId.
  * month 는 KST 월 경계 [1일 00:00 KST, 다음 달 1일 00:00 KST). limit 기본 100.
  */

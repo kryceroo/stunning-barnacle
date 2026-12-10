@@ -1,5 +1,5 @@
-/** v1 전용 조회 — draft 는 어떤 경우에도 포함하지 않는다 */
-import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
+/** v1 전용 조회 — draft 와 임시 비공개(hiddenAt) 질문은 어떤 경우에도 포함하지 않는다 */
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { aggregateSnapshots, questions, type Category, type QuestionStatus } from "@/db/schema";
 import { brierOf, type ExportRow } from "./csv";
@@ -13,7 +13,7 @@ export type V1QuestionRow = {
 export async function listV1Questions(opts: {
   status?: QuestionStatus; category?: Category; updatedSince?: Date; limit: number; offset: number;
 }): Promise<V1QuestionRow[]> {
-  const conds: SQL[] = [ne(questions.status, "draft")];
+  const conds: SQL[] = [ne(questions.status, "draft"), isNull(questions.hiddenAt)];
   if (opts.status) conds.push(eq(questions.status, opts.status));
   if (opts.category) conds.push(eq(questions.category, opts.category));
   if (opts.updatedSince) {
@@ -46,7 +46,7 @@ const CHUNK = 500;
 
 /** 판정 완료(resolved, outcome 있음) 질문을 resolved_at 오름차순으로 CHUNK 단위로 읽는 비동기 제너레이터. 마감 직전 집계 포함 */
 export async function* streamResolvedExportRows(range: { from?: Date; to?: Date }): AsyncGenerator<ExportRow[]> {
-  const conds: SQL[] = [eq(questions.status, "resolved")];
+  const conds: SQL[] = [eq(questions.status, "resolved"), isNull(questions.hiddenAt)];
   if (range.from) conds.push(gte(questions.resolvedAt, range.from));
   if (range.to) conds.push(lte(questions.resolvedAt, range.to));
   let emitted = 0;

@@ -4,7 +4,7 @@
  * 훅: submitForecast → awardForecastXp, scoreResolvedQuestion → settleQuestionXp(재채점·무효화 시 delete & reinsert),
  *     runTick → 주간 마감(runWeeklyLeagueClose) + 새 주 코호트 배정(ensureLeagueMembership 일괄).
  */
-import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   abuseFlags, CATEGORY_LABELS, forecasts, leagueCohorts, leagueMembers, questionScores, questions,
@@ -16,6 +16,7 @@ import {
   resolvedBadges, settleXp, streakBadges, weekRange, weekStartKst, XP, xpForLevel,
 } from "./rules";
 import type { BadgeDef } from "./rules";
+import { isGuardianRestricted } from "@/lib/policy/age";
 
 export type Progress = {
   userId: string; totalXp: number; level: number; xpToNext: number;
@@ -31,12 +32,15 @@ export type PublicProfile = {
 type Exec = typeof db;
 const KST_ACTIVE_DAYS = 28;
 
-/** 리그·XP 제외 대상: 차단 또는 어뷰징 플래그(기각 제외) */
+/** 리그·XP 제외 대상: 차단, 보호자 동의 전/거부(isGuardianRestricted), 어뷰징 플래그(기각 제외) */
 async function excludedSet(x: Exec, userIds: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (userIds.length === 0) return out;
   const banned = await x.select({ id: users.id }).from(users).where(and(inArray(users.id, userIds), eq(users.banned, true)));
   banned.forEach((b) => out.add(b.id));
+  const restricted = await x.select({ id: users.id }).from(users)
+    .where(and(inArray(users.id, userIds), inArray(users.guardianStatus, ["pending", "rejected"])));
+  restricted.forEach((r) => out.add(r.id));
   const flagged = await x.select({ id: abuseFlags.userId }).from(abuseFlags)
     .where(and(inArray(abuseFlags.userId, userIds), ne(abuseFlags.status, "dismissed")));
   flagged.forEach((f) => out.add(f.id));
@@ -123,7 +127,7 @@ export async function settleQuestionXp(questionId: string): Promise<void> {
     const latest = await x.selectDistinctOn([forecasts.userId], { userId: forecasts.userId, probability: forecasts.probability })
       .from(forecasts)
       .innerJoin(users, eq(users.id, forecasts.userId))
-      .where(and(eq(forecasts.questionId, questionId), lt(forecasts.createdAt, q.closeAt), eq(users.banned, false)))
+      .where(and(eq(forecasts.questionId, questionId), lt(forecasts.createdAt, q.closeAt), eq(users.banned, false), notInArray(users.guardianStatus, ["pending", "rejected"])))
       .orderBy(forecasts.userId, desc(forecasts.createdAt), desc(forecasts.id));
     const pByUser = new Map(latest.map((l) => [l.userId, l.probability / 100]));
     const crowd = latest.length ? latest.reduce((a, l) => a + l.probability / 100, 0) / latest.length : 0.5;
@@ -246,6 +250,7 @@ export async function ensureLeagueMembershipForActiveUsers(now: Date = new Date(
   const rows = await db.execute<{ id: string }>(sql`
     select u.id from ${users} u
     where u.banned = false
+      and u.guardian_status not in ('pending','rejected')
       and not exists (select 1 from ${abuseFlags} f where f.user_id = u.id and f.status <> 'dismissed')
       and not exists (select 1 from ${leagueMembers} m where m.user_id = u.id and m.week_start = ${week})
       and (exists (select 1 from ${forecasts} fc where fc.user_id = u.id and fc.created_at >= ${since.toISOString()}::timestamptz)
@@ -361,7 +366,7 @@ export async function getLeagueView(userId: string, now: Date = new Date()): Pro
 
 export async function getPublicProfile(displayName: string): Promise<PublicProfile | null> {
   const [u] = await db.select().from(users).where(eq(users.displayName, displayName)).limit(1);
-  if (!u || u.banned) return null;
+  if (!u || u.banned || isGuardianRestricted(u.guardianStatus)) return null;
   const progress = await getProgress(u.id);
   const owned = await db.select().from(userBadges).where(eq(userBadges.userId, u.id)).orderBy(asc(userBadges.earnedAt));
   const defs = new Map(BADGES.map((b) => [b.key, b]));

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { aggregateSnapshots, CATEGORY_LABELS, categoryEnum, questions } from "@/db/schema";
 import { listQuestions } from "@/lib/questions/queries";
@@ -24,7 +24,7 @@ async function loadAccuracy() {
   const resolved = await db
     .select({ id: questions.id, closeAt: questions.closeAt, outcome: questions.outcome })
     .from(questions)
-    .where(and(eq(questions.status, "resolved"), isNotNull(questions.outcome)));
+    .where(and(eq(questions.status, "resolved"), isNotNull(questions.outcome), isNull(questions.hiddenAt)));
   if (resolved.length === 0) return computeAccuracy([]);
   const snaps = await db
     .select({ questionId: aggregateSnapshots.questionId, mean: aggregateSnapshots.mean, elite: aggregateSnapshots.elite, createdAt: aggregateSnapshots.createdAt })
