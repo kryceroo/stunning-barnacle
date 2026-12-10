@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { abuseFlags, prizeAwards, seasons, users } from "@/db/schema";
 import { getLeaderboard } from "@/lib/scoring";
+import { canClaimPrize } from "@/lib/policy/age";
 import { assignPrizes, calcWithholding } from "./awards-logic";
 
 export { calcWithholding } from "./awards-logic";
@@ -88,16 +89,18 @@ export async function listAwards(seasonId: string): Promise<AwardRow[]> {
   return rows.map(({ verifiedAt, ...r }) => ({ ...r, identityVerified: !!verifiedAt }));
 }
 
-/** verified/paid 는 본인인증(경품 수령 단계)을 마친 사용자만, 차단 사용자는 지급 불가 */
+/** verified/paid 는 canClaimPrize(만 19세+ 본인인증)를 통과한 수상자만, 차단 사용자는 지급 불가 */
 export async function markAwardStatus(
   awardId: string, status: "pending" | "verified" | "paid" | "void",
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const [a] = await db.select({
-    id: prizeAwards.id, verifiedAt: users.identityVerifiedAt, banned: users.banned,
+    id: prizeAwards.id, verifiedAt: users.identityVerifiedAt, banned: users.banned, birthYear: users.birthYear,
   }).from(prizeAwards).innerJoin(users, eq(users.id, prizeAwards.userId)).where(eq(prizeAwards.id, awardId)).limit(1);
   if (!a) return { ok: false, message: "경품을 찾을 수 없습니다" };
-  if ((status === "verified" || status === "paid") && !a.verifiedAt)
-    return { ok: false, message: "본인인증이 완료되지 않은 수상자입니다" };
+  if (status === "verified" || status === "paid") {
+    const c = canClaimPrize({ birthYear: a.birthYear, identityVerifiedAt: a.verifiedAt });
+    if (!c.ok) return { ok: false, message: c.reason };
+  }
   if (status === "paid" && a.banned) return { ok: false, message: "차단된 사용자에게는 지급할 수 없습니다" };
   await db.update(prizeAwards).set({ status }).where(eq(prizeAwards.id, awardId));
   return { ok: true };

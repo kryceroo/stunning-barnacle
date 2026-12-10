@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { abuseFlags, forecasts, sessions, users } from "@/db/schema";
 import {
@@ -108,4 +108,25 @@ export async function unbanUser(userId: string): Promise<void> {
 export async function countOpenFlags(): Promise<number> {
   const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(abuseFlags).where(eq(abuseFlags.status, "open"));
   return r.n;
+}
+
+/** 리그·순위·경품 제외 대상: 차단 사용자 또는 open/confirmed 어뷰징 플래그 보유 (dismissed 는 제외 아님) */
+export async function isExcludedFromLeague(userId: string): Promise<boolean> {
+  const [u] = await db.select({ banned: users.banned }).from(users).where(eq(users.id, userId)).limit(1);
+  if (u?.banned) return true;
+  const [f] = await db.select({ id: abuseFlags.id }).from(abuseFlags)
+    .where(and(eq(abuseFlags.userId, userId), ne(abuseFlags.status, "dismissed"))).limit(1);
+  return !!f;
+}
+
+/** 여러 사용자 중 제외 대상 id 집합 (일괄 조회용) */
+export async function excludedFromLeagueIds(userIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!userIds.length) return out;
+  const banned = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, userIds), eq(users.banned, true)));
+  banned.forEach((b) => out.add(b.id));
+  const flagged = await db.select({ id: abuseFlags.userId }).from(abuseFlags)
+    .where(and(inArray(abuseFlags.userId, userIds), ne(abuseFlags.status, "dismissed")));
+  flagged.forEach((f) => out.add(f.id));
+  return out;
 }
