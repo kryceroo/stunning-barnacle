@@ -81,3 +81,14 @@ DB: `postgres://forecast:forecast@localhost:5432/forecast` (테스트: `forecast
 
 새 계약 스텁: `src/lib/apikeys/index.ts`, `src/lib/benchmarks/index.ts` (팀원3 구현, 팀원4 호출).
 환경변수: `CRON_SECRET` (정기 작업 호출 인증), `NEXT_PUBLIC_SITE_URL` (운영 절대 URL).
+
+---
+
+## 3차 작업 (질문 운영 도구·이용자 성장)
+
+| 역할 | 추가 소유 파일 |
+| --- | --- |
+| **팀원1** | `getUserCalibration`, `getUserScoreHistory` 구현 (scoring), 질문 중복 탐지용 `src/lib/questions/similar.ts` |
+| **팀원2** | `/me` 개인 정확도 그래프·보정 표, 질문 공유 버튼, 알림 설정 없이 가능한 범위의 이용자 화면 |
+| **팀원3** | `src/lib/admin/bulk.ts`, `/admin/questions/import`, 질문 생성 폼의 템플릿 선택 |
+| **팀원4** | SEO·공유: `src/app/sitemap.ts`, `robots.ts`, OG 이미지(`src/app/(site)/questions/[slug]/opengraph-image.tsx`), 메타데이터(해당 파일 한정 수정 허용) |

@@ -210,3 +210,20 @@ export async function getUserStats(userId: string): Promise<UserStats> {
     eliteWeight: weights.get(userId) ?? 0,
   };
 }
+
+/* ───────── 3차 계약: 개인 정확도 분석 — 담당: 팀원1 구현, 팀원2 마이페이지에서 호출 ───────── */
+export type CalibrationBin = {
+  /** 확률 구간 0~9 (0=1~10%, 9=91~99%) */
+  bin: number; label: string; forecasts: number;
+  /** 구간 내 평균 예측확률(0~1) */
+  meanForecast: number;
+  /** 구간 내 실제 YES 비율(0~1) */
+  observedRate: number;
+};
+export type ScorePoint = { questionId: string; slug: string; title: string; resolvedAt: Date; brier: number; cumulativeMeanBrier: number };
+
+/** 사용자의 판정 질문별 최종(마감 직전) 예측을 10% 구간으로 묶은 보정 표. 판정 질문이 없으면 [] */
+export async function getUserCalibration(userId: string): Promise<CalibrationBin[]> { void userId; throw new Error("TODO 팀원1"); }
+
+/** 판정 시각 오름차순 개인 점수 이력 + 누적 평균 브라이어 (그래프용). 최대 limit(기본 200)건 */
+export async function getUserScoreHistory(userId: string, limit?: number): Promise<ScorePoint[]> { void userId; void limit; throw new Error("TODO 팀원1"); }
