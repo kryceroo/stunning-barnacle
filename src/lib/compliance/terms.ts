@@ -5,12 +5,15 @@
 /** 한글 금칙어 — 부분 문자열 일치 (한국어는 단어 경계가 없다) */
 export const BANNED_KO = [
   "베팅", "배팅", "배당", "잭팟", "판돈", "도박", "토토", "카지노", "사설도박",
+  // 게임화 문구 — 무작위 보상·사행성 연상 용어 ('확률' 단독은 예측 서비스 핵심 용어이므로 금지하지 않는다)
+  "뽑기", "랜덤박스", "랜덤 박스", "럭키박스", "럭키 박스", "가챠", "확률형", "룰렛", "복권", "로또",
 ] as const;
 
 /** 영문 금칙어 — 단어 경계 일치 */
 export const BANNED_EN = [
   "bet", "bets", "betting", "bettor", "bettors", "odds", "payout", "payouts",
   "jackpot", "wager", "wagers", "wagering", "gamble", "gambling", "casino",
+  "gacha", "lootbox", "lootboxes", "loot box", "loot boxes", "lottery", "lotto", "roulette", "raffle",
 ] as const;
 
 /** 해외 국가·지역명 (해외 선거 허용 판단용) */

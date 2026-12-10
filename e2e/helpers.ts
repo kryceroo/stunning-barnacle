@@ -21,6 +21,7 @@ export async function signupUser(page: Page) {
   await page.goto("/signup");
   await page.getByPlaceholder("이메일").fill(`e2e-${id}@e2e.local`);
   await page.getByPlaceholder("닉네임 (순위표에 공개)").fill(name);
+  await page.getByLabel("출생연도").selectOption("1995");
   await page.getByPlaceholder("비밀번호 (8자 이상)").fill("e2e-pass-1234");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "가입하기" }).click();

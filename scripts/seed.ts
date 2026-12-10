@@ -167,7 +167,7 @@ async function main() {
   const demoHash = await hashPassword("demo1234");
   const adminHash = await hashPassword("admin1234");
   const [admin] = await db.insert(users).values({
-    email: "admin@seed.local", passwordHash: adminHash, displayName: "시드관리자", role: "admin",
+    email: "admin@seed.local", passwordHash: adminHash, displayName: "시드관리자", role: "admin", birthYear: 1980,
     createdAt: at(NOW - 300 * DAY),
   }).returning();
   const order = Array.from({ length: 30 }, (_, i) => i).sort(() => rand() - 0.5);
@@ -176,6 +176,7 @@ async function main() {
     passwordHash: demoHash,
     displayName: name,
     role: "user" as const,
+    birthYear: 1985 + (i * 7) % 16, // 1985–2000 (자가신고 출생연도, 모두 만 19세 이상)
     createdAt: at(NOW - between(240, 280) * DAY),
   }));
   const demo = await db.insert(users).values(demoValues).returning();

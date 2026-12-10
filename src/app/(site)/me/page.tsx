@@ -5,6 +5,9 @@ import { ScoreHistoryChart } from "@/components/forecast/ScoreHistoryChart";
 import { CalibrationChart } from "@/components/forecast/CalibrationChart";
 import { getUserPortfolio } from "@/lib/forecasts/service";
 import { formatBrier, formatDateKst } from "@/components/ui/format";
+import { getProgress, getPublicProfile } from "@/lib/gamification";
+import { xpForLevel } from "@/lib/gamification/rules";
+import { BadgeGrid, EXPERT_NOTE, ProgressBar, TierBadge } from "@/components/gamification/parts";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "내 예측" };
@@ -19,9 +22,10 @@ export default async function MePage() {
   const safe = async <T,>(fn: () => Promise<T>): Promise<T | null> => {
     try { return await fn(); } catch (e) { console.error("[me] 섹션 조회 실패", e); return null; }
   };
-  const [stats, portfolioRaw, history, calibration] = await Promise.all([
+  const [stats, portfolioRaw, history, calibration, progress, profile] = await Promise.all([
     safe(() => getUserStats(user.id)), safe(() => getUserPortfolio(user.id)),
     safe(() => getUserScoreHistory(user.id)), safe(() => getUserCalibration(user.id)),
+    safe(() => getProgress(user.id)), safe(() => getPublicProfile(user.displayName)),
   ]);
   const portfolio = portfolioRaw ?? [];
   const sectionError = (name: string) => (
@@ -51,6 +55,30 @@ export default async function MePage() {
         ))}
       </section>
       <p className="-mt-3 text-xs text-zinc-500">브라이어는 낮을수록 정확하며 50% 찍기 = 0.250 입니다. 순위는 판정 질문 5개 이상부터 부여됩니다.</p>
+
+      <section aria-labelledby="growth-h" data-testid="gamification" className="flex flex-col gap-3">
+        <h2 id="growth-h" className="font-medium">성장</h2>
+        {!progress ? sectionError("성장 정보") : (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xl font-semibold" data-testid="level">Lv.{progress.level}</span>
+              <TierBadge tier={progress.leagueTier} name={progress.leagueName} />
+              <span className="text-sm text-zinc-600 dark:text-zinc-400" data-testid="streak">
+                연속 {progress.streakWeeks}주 (최고 {progress.bestStreakWeeks}주) · 스트릭 보호 {progress.streakFreezes}개
+              </span>
+            </div>
+            <div>
+              <ProgressBar label="다음 레벨까지 경험치" value={progress.totalXp - xpForLevel(progress.level)} max={xpForLevel(progress.level + 1) - xpForLevel(progress.level)} />
+              <p className="mt-1 text-xs text-zinc-500">총 {progress.totalXp} XP · 다음 레벨까지 {progress.xpToNext} XP · <Link href="/league" className="underline">주간 리그 보기</Link></p>
+            </div>
+          </>
+        )}
+        <div>
+          <h3 className="mb-2 text-sm font-medium">배지</h3>
+          {profile ? <BadgeGrid earned={profile.badges} /> : sectionError("배지")}
+          <p className="mt-2 text-xs text-zinc-500">{EXPERT_NOTE}</p>
+        </div>
+      </section>
 
       <section aria-labelledby="accuracy-h" data-testid="personal-accuracy" className="flex flex-col gap-5">
         <h2 id="accuracy-h" className="font-medium">개인 정확도</h2>

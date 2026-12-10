@@ -186,3 +186,6 @@ export function checkUserText(text: string): { ok: boolean; issues: ComplianceIs
   const all = dedupe(issues);
   return { ok: all.length === 0, issues: all };
 }
+
+/** 닉네임 검사 — 금칙어(도박·무작위 보상 용어)·국내 선거 유도 문구. 공백·특수문자 우회 정규화 포함 */
+export const checkNickname = checkUserText;

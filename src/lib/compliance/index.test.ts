@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkQuestionCompliance, checkUserText } from "./index";
+import { checkNickname, checkQuestionCompliance, checkUserText } from "./index";
 
 const q = (title: string, description = "", resolutionCriteria = "공식 발표 기준") =>
   checkQuestionCompliance({ title, description, resolutionCriteria });
@@ -78,5 +78,30 @@ describe("checkUserText", () => {
   });
   it("'better' 'maybe tomorrow' 는 통과", () => {
     expect(checkUserText("it is better, maybe tomorrow").ok).toBe(true);
+  });
+});
+
+describe("게임화 금칙어", () => {
+  it.each(["뽑기", "랜덤박스", "랜덤 박스", "가챠", "확률형 아이템", "룰렛", "복권", "로또 당첨", "럭키박스", "gacha", "loot box", "lottery", "roulette"])(
+    "문구 차단: %s",
+    (t) => {
+      expect(checkUserText(t).ok).toBe(false);
+      expect(checkNickname(t).ok).toBe(false);
+    },
+  );
+  it.each(["뽑 기", "가_챠", "룰.렛", "복 권", "g a c h a", "l.o.t.t.o"])("닉네임 우회 차단: %s", (t) => {
+    expect(checkNickname(t).ok).toBe(false);
+  });
+  it("질문 제목에서도 차단", () => {
+    expect(q("랜덤박스 규제가 강화될까?").ok).toBe(false);
+  });
+  it.each(["확률", "확률 70%", "예측 확률이 높다", "정확도가 높은 예측가", "리그 승급", "연속 예측 스트릭", "연구소", "뽑아 보자"])(
+    "정상 사용은 통과: %s",
+    (t) => {
+      expect(checkNickname(t).ok).toBe(true);
+    },
+  );
+  it("예측 질문에서 '확률' 은 통과", () => {
+    expect(q("연준이 금리를 인하할 확률이 높을까?").ok).toBe(true);
   });
 });

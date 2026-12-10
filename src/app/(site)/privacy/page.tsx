@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { MIN_SIGNUP_AGE } from "@/lib/policy/age";
+
 export const metadata: Metadata = { title: "개인정보 처리방침" };
 
 export default function PrivacyPage() {
@@ -15,15 +17,19 @@ export default function PrivacyPage() {
           <thead className="text-xs text-zinc-500"><tr><th className="py-1 font-normal">항목</th><th className="font-normal">목적</th><th className="font-normal">시점</th></tr></thead>
           <tbody>
             <tr className="border-t border-zinc-200 dark:border-zinc-800"><td className="py-1">이메일, 비밀번호(단방향 암호화), 닉네임</td><td>회원 식별·로그인</td><td>가입 시</td></tr>
+            <tr className="border-t border-zinc-200 dark:border-zinc-800"><td className="py-1">출생연도(자가 입력)</td><td>연령 확인(가입 연령 제한·유료 회원·경품 자격 판단). 다른 이용자에게 공개하지 않음</td><td>가입 시</td></tr>
             <tr className="border-t border-zinc-200 dark:border-zinc-800"><td className="py-1">접속 IP, 브라우저 정보</td><td>보안·다계정 등 부정 이용 방지</td><td>가입·로그인 시</td></tr>
-            <tr className="border-t border-zinc-200 dark:border-zinc-800"><td className="py-1">예측 기록, 근거 문구, 이의제기</td><td>점수 계산·순위 공개·통계</td><td>이용 중</td></tr>
+            <tr className="border-t border-zinc-200 dark:border-zinc-800"><td className="py-1">예측 기록, 근거 문구, 이의제기</td><td>점수 계산·순위·리그·XP·배지 산정, 통계</td><td>이용 중</td></tr>
             <tr className="border-t border-zinc-200 dark:border-zinc-800"><td className="py-1">본인확인 결과(연계정보의 해시값만 저장)</td><td>경품 지급, 1인 1계정 확인</td><td>경품 수령 단계에서만</td></tr>
           </tbody>
         </table>
         <p className="mt-2">본인인증은 경품 수령 단계에서만 요구하며, 인증 원문(연계정보)은 저장하지 않습니다.</p></section>
 
       <section><h2 className="text-lg font-semibold">2. 공개되는 정보</h2>
-        <p>닉네임, 예측 점수, 순위는 다른 이용자에게 공개됩니다. 공개 API·위젯은 질문별 집계 통계만 제공하며 이메일·계정 식별자 등 개인정보를 포함하지 않습니다.</p></section>
+        <p>출생연도는 공개하지 않습니다. 닉네임, 예측 점수, 순위, 리그·레벨·배지는 다른 이용자에게 공개됩니다. 공개 API·위젯은 질문별 집계 통계만 제공하며 이메일·계정 식별자 등 개인정보를 포함하지 않습니다.</p></section>
+
+      <section><h2 className="text-lg font-semibold">만 14세 미만 아동</h2>
+        <p>만 {MIN_SIGNUP_AGE}세 미만 아동의 개인정보는 법정대리인의 동의가 필요합니다. 동의 절차를 준비 중이므로 현재는 만 {MIN_SIGNUP_AGE}세 미만의 가입을 받지 않습니다. 출생연도만으로는 생일을 알 수 없어 보수적으로 연령을 판단합니다.</p></section>
 
       <section><h2 className="text-lg font-semibold">3. 보유 기간</h2>
         <ul className="list-disc pl-5">
