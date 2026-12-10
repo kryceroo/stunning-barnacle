@@ -108,3 +108,22 @@ DB: `postgres://forecast:forecast@localhost:5432/forecast` (테스트: `forecast
 | **팀원2** | `/league`, `/me` 게임화 섹션(레벨·XP·티어·스트릭·배지), `/u/[name]` 공개 프로필, `e2e/helpers.ts` 가입 헬퍼(출생연도 필수) |
 | **팀원3** | `/admin/members`(유료 회원 지정은 `canSubscribe` 통과 시만), `markAwardStatus` 에 `canClaimPrize` 검사, 리그 제외(banned/flagged) |
 | **팀원4** | 규칙·약관·개인정보 문서 갱신(출생연도 수집, 만 14세 미만 제한, 유료 19+, 리그·XP 규칙은 rules.ts 상수에서 생성), 컴플라이언스 금칙어(뽑기·랜덤박스·가챠·확률형), `docs/legal-questions.md`, 시드 birthYear |
+
+---
+
+## 5차 작업 (보호자 동의 + 이용자 출제 B단계)
+
+**사용자 결정**: 보호자 동의 절차 구현 / 4차 정리 / B단계 진행.
+**설계(팀장)**
+- 가입은 누구나. 만 14세 미만은 보호자 이메일 필수 → `users.guardianStatus='pending'`, 동의 전·거부 시 `isGuardianRestricted` → **예측·순위·리그·공개 프로필·출제 모두 제한**. 30일 내 미동의 시 계정 파기. 이메일 토큰은 **임시 수단**(보호자 신원 확인 불가, 법적 충분성 미확인) — 실제 발송 연동 전에는 `email_outbox` 적재 + 관리자 확인.
+- 이용자 출제 자격(`src/lib/policy/hosting.ts` `HOST`): 만 19세+, 확정 30건+, 평균 Brier<0.20, 가입 30일+, 정상 계정. **유료 여부 무관**, 돈으로 불가. 주 2건·대기 3건 한도.
+- 이용자 질문은 `origin='user'` draft → 운영팀 심사 승인 시 공개. **판정은 항상 운영팀**, 출제자는 자기 질문에 예측 불가. 이용자는 경품·보상 문구를 쓸 수 없다. 신고 5명 누적 시 자동 임시 비공개(`hiddenAt`) → 운영팀 복구/조치. 출제자 XP: 참여자 10명+ 질문당 +10, 주 30 상한.
+- **공개 질문 노출 경로(목록·상세·API·사이트맵·임베드·OG)는 `hiddenAt IS NULL` 만, 그리고 draft 제외** (팀원1 점검).
+**팀장 소유**: schema 5차 테이블, `policy/{age,hosting}.ts`, 가입 액션·폼, 헤더.
+
+| 역할 | 소유 파일 |
+| --- | --- |
+| **팀원1** | `src/lib/hosting/index.ts` 구현·테스트, 질문 공개 쿼리의 `hiddenAt` 필터(`questions/queries`, public/v1 API, sitemap), `submitForecast` 에 ①출제자 본인 질문 예측 차단 ②`isGuardianRestricted` 차단, 순위·리그·공개프로필에서 보호자 제한 사용자 제외, tick 에 `ensureHostRights`·`awardHostXp` 연결 |
+| **팀원2** | `/guardian/pending`(상태·재발송·보호자 안내), `/guardian/consent/[token]`(보호자용 동의/거부, 로그인 불필요), `/host`(자격 진행도 체크리스트·제출 폼·내 제출 목록·철회), 질문 상세 신고 버튼(사유 선택), "출제: 닉네임" 라벨(목록·상세·임베드), `/u/[name]` 에 출제 수, e2e 시나리오(보호자 동의·출제 제출) |
+| **팀원3** | `src/lib/admin/hosting.ts` + `/admin/hosting`(심사 큐: 승인=질문 공개, 반려=사유, 출제권 부여·정지, 신고 큐: 조치/기각, 숨김 복구), `/admin/outbox`(대기 메일·동의 링크 확인, 발송 처리 표시), 관리자 내비 |
+| **팀원4** | `src/lib/guardian/index.ts` 구현·테스트, `checkHostedQuestionCompliance` 구현(경품·보상·금전 유도, 외부 링크, 연락처, 개인 비방), 규칙·약관·개인정보 갱신(보호자 동의·이용자 출제 규정·신고·임시조치·삭제 요청), 4차 정리(개인정보 섹션 번호), `docs/legal-questions.md` 추가, tick 에 `expireAndPurgeConsents` 연결, 시드(출제자 자격 사용자 1~2명) |

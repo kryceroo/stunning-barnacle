@@ -11,6 +11,7 @@ export async function SiteHeader() {
         <Link href="/">질문</Link>
         <Link href="/leaderboard">순위</Link>
         <Link href="/league">리그</Link>
+        <Link href="/host">출제</Link>
         <Link href="/dashboard">대시보드</Link>
         <Link href="/rules">규칙</Link>
         <Link href="/developers" className="hidden sm:inline">데이터 API</Link>

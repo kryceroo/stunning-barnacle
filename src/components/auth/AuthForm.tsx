@@ -1,5 +1,5 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import type { AuthState } from "@/lib/auth/actions";
 
@@ -10,6 +10,9 @@ type Props = {
 };
 
 export function AuthForm({ mode, action, next }: Props) {
+  const [birthYear, setBirthYear] = useState("");
+  // 보수적 판단: 출생연도만으로는 생일을 알 수 없어 (올해 - 출생연도 - 1) < 14 이면 보호자 동의 필요 (서버가 최종 판정)
+  const minor = birthYear !== "" && new Date().getFullYear() - Number(birthYear) - 1 < 14;
   const [state, formAction, pending] = useActionState(action, undefined);
   const input = "w-full rounded-md border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900";
   return (
@@ -21,10 +24,16 @@ export function AuthForm({ mode, action, next }: Props) {
         <input className={input} name="displayName" aria-label="닉네임" placeholder="닉네임 (순위표에 공개)" required />
       )}
       {mode === "signup" && (
-        <select className={input} name="birthYear" aria-label="출생연도" defaultValue="" required>
+        <select className={input} name="birthYear" aria-label="출생연도" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} required>
           <option value="" disabled>출생연도 (연령 확인용, 비공개)</option>
           {Array.from({ length: 100 }, (_, i) => new Date().getFullYear() - i).map((y) => <option key={y} value={y}>{y}년</option>)}
         </select>
+      )}
+      {mode === "signup" && minor && (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          <p className="mb-2">만 14세 미만은 보호자(법정대리인)의 동의가 필요합니다. 보호자 이메일로 동의 요청을 보내며, 동의 전에는 예측·순위 참여가 제한됩니다.</p>
+          <input className={input} name="guardianEmail" type="email" aria-label="보호자 이메일" placeholder="보호자 이메일" required />
+        </div>
       )}
       <input className={input} name="password" type="password" aria-label="비밀번호" placeholder="비밀번호 (8자 이상)" required
         autoComplete={mode === "login" ? "current-password" : "new-password"} />

@@ -11,6 +11,9 @@ import {
 
 export const roleEnum = pgEnum("role", ["user", "admin"]);
 /** 무료 | 유료(만 19세 이상 + 본인인증). 유료는 분석·편의 기능만, 출제권·경품 자격과 무관 */
+export const guardianStatusEnum = pgEnum("guardian_status", ["none", "pending", "approved", "rejected"]);
+export const questionOriginEnum = pgEnum("question_origin", ["official", "user"]);
+
 export const membershipEnum = pgEnum("membership", ["free", "plus"]);
 
 export const categoryEnum = pgEnum("category", [
@@ -40,6 +43,8 @@ export const users = pgTable("users", {
   /** 자가신고 출생연도 — 연령 정책용(최소 수집). 기존 계정은 null */
   birthYear: integer("birth_year"),
   membership: membershipEnum("membership").notNull().default("free"),
+  /** 만 14세 미만 보호자 동의 상태. none=해당 없음(14세 이상), pending/rejected=기능 제한, approved=동의 완료 */
+  guardianStatus: guardianStatusEnum("guardian_status").notNull().default("none"),
   membershipSince: timestamp("membership_since", { withTimezone: true }),
   signupIp: text("signup_ip"),
   /** 경품 수령 시에만 본인인증. 인증 완료 시각 */
@@ -81,6 +86,11 @@ export const questions = pgTable("questions", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   resolutionNote: text("resolution_note"),
   createdBy: uuid("created_by").references(() => users.id),
+  /** official=운영팀 출제, user=이용자 출제(승인 후 공개). 판정은 항상 운영팀 */
+  origin: questionOriginEnum("origin").notNull().default("official"),
+  /** 신고 누적·운영 조치로 임시 비공개. 공개 목록·API·사이트맵에서 제외 */
+  hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+  hiddenReason: text("hidden_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("questions_status_idx").on(t.status), index("questions_category_idx").on(t.category)]);
 
@@ -308,3 +318,77 @@ export const userBadges = pgTable("user_badges", {
   ref: text("ref").notNull().default(""),
   earnedAt: timestamp("earned_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.userId, t.badgeKey, t.ref] })]);
+
+
+/** 만 14세 미만 보호자 동의 요청. 토큰은 sha256 해시만 저장 */
+export const guardianConsents = pgTable("guardian_consents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  guardianEmail: text("guardian_email").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  /** pending | approved | rejected | expired | superseded */
+  status: text("status").notNull().default("pending"),
+  /** email_token(임시 — 법적 충분성 미확인) | phone | card | ... */
+  method: text("method").notNull().default("email_token"),
+  consentVersion: text("consent_version").notNull(),
+  requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decidedIp: text("decided_ip"),
+}, (t) => [index("guardian_consents_user_idx").on(t.userId)]);
+
+/** 발송 대기 메일. 실제 발송 연동(Resend 등) 전에는 관리자가 링크를 확인·전달 */
+export const emailOutbox = pgTable("email_outbox", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  toEmail: text("to_email").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  kind: text("kind").notNull(),
+  /** queued | sent | failed */
+  status: text("status").notNull().default("queued"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+}, (t) => [index("email_outbox_status_idx").on(t.status)]);
+
+/** 이용자 출제 권한. 자격 충족 시 자동 부여(source=auto) 또는 운영자 부여. 정지는 운영자만 */
+export const hostRights = pgTable("host_rights", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  /** active | suspended */
+  status: text("status").notNull().default("active"),
+  /** auto | admin */
+  source: text("source").notNull().default("auto"),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().defaultNow(),
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  suspendedReason: text("suspended_reason"),
+});
+
+/** 이용자 출제 제출·심사 이력. 질문은 draft 로 생성되고 승인 시 공개 */
+export const hostSubmissions = pgTable("host_submissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  hostId: uuid("host_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  questionId: uuid("question_id").notNull().unique().references(() => questions.id, { onDelete: "cascade" }),
+  /** submitted | approved | rejected | withdrawn */
+  status: text("status").notNull().default("submitted"),
+  reviewerId: uuid("reviewer_id").references(() => users.id),
+  reviewNote: text("review_note"),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  /** 제출 주(월요일 KST) — 주간 제출 한도 계산용 */
+  weekStart: date("week_start", { mode: "string" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("host_submissions_host_idx").on(t.hostId, t.weekStart), index("host_submissions_status_idx").on(t.status)]);
+
+/** 질문 신고. 사용자당 질문당 1건 */
+export const questionReports = pgTable("question_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
+  reporterId: uuid("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** defamation | election | illegal | misleading | other */
+  reason: text("reason").notNull(),
+  detail: text("detail").notNull().default(""),
+  /** open | actioned | dismissed */
+  status: text("status").notNull().default("open"),
+  handledBy: uuid("handled_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  handledAt: timestamp("handled_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("question_reports_q_user").on(t.questionId, t.reporterId), index("question_reports_status_idx").on(t.status)]);

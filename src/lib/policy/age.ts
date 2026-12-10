@@ -2,14 +2,18 @@
  * 연령 정책 — 팀장 소유 (순수 함수, DB 없음)
  *
  * 결정(사용자): 무료 가입은 누구나, 유료 가입은 만 19세 이상.
- * 팀장 보정(법적 필요 — 확인 필요): 개인정보 보호법상 만 14세 미만 아동의 개인정보를 처리하려면
- *   법정대리인 동의가 필요하다. 동의 절차를 구현하기 전까지 MIN_SIGNUP_AGE 로 가입을 막는다.
- *   절차를 만들면 이 값을 0 으로 내리면 된다.
+ * 법적 필요(확인 필요): 개인정보 보호법상 만 14세 미만 아동의 개인정보를 처리하려면 법정대리인 동의가 필요하다.
+ *   → 가입은 누구나 가능하되, 14세 미만은 보호자 동의 전까지 기능 제한(guardianStatus pending/rejected).
+ *   동의 확인 수단(현재 이메일 토큰)은 임시이며 법적 충분성이 확인되지 않았다 — docs/legal-questions.md 참고.
  *
  * 출생연도만 수집하므로 생일 전후를 알 수 없다 → 항상 "가능한 최소 만 나이"(연도차 - 1)로 보수적으로 판단한다.
  * 본인인증 업체 연동 후에는 인증 결과의 생년월일로 대체한다.
  */
-export const MIN_SIGNUP_AGE = 14;
+export const MIN_SIGNUP_AGE = 0;
+/** 이 나이 미만이면 보호자 동의 필요 */
+export const GUARDIAN_CONSENT_AGE = 14;
+/** 이용자 출제 최소 나이 */
+export const MIN_HOST_AGE = 19;
 export const MIN_PAID_AGE = 19;
 /** 경품 수령 최소 나이 — 만 19세 미만은 법정대리인 동의 절차 구현 전까지 칭호·배지로 대체 (팀장 가정) */
 export const MIN_PRIZE_AGE = 19;
@@ -32,6 +36,16 @@ export function canSignUp(birthYear: number | null | undefined, now = new Date()
   if (minAgeFromBirthYear(birthYear, now) < MIN_SIGNUP_AGE)
     return { ok: false, reason: `만 ${MIN_SIGNUP_AGE}세 미만은 보호자 동의 절차를 준비 중이라 아직 가입할 수 없습니다` };
   return { ok: true };
+}
+
+/** 보호자 동의가 필요한 나이인가 (출생연도만 아는 보수적 판단: 가능한 최소 나이 기준) */
+export function needsGuardianConsent(birthYear: number | null | undefined, now = new Date()): boolean {
+  return isValidBirthYear(birthYear, now) && minAgeFromBirthYear(birthYear, now) < GUARDIAN_CONSENT_AGE;
+}
+export type GuardianStatus = "none" | "pending" | "approved" | "rejected";
+/** 보호자 동의 전/거부 상태 — 예측·순위·리그·공개 프로필·출제 모두 제한 */
+export function isGuardianRestricted(status: GuardianStatus | null | undefined): boolean {
+  return status === "pending" || status === "rejected";
 }
 
 type AgeSubject = { birthYear: number | null; identityVerifiedAt: Date | null };

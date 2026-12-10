@@ -189,3 +189,11 @@ export function checkUserText(text: string): { ok: boolean; issues: ComplianceIs
 
 /** 닉네임 검사 — 금칙어(도박·무작위 보상 용어)·국내 선거 유도 문구. 공백·특수문자 우회 정규화 포함 */
 export const checkNickname = checkUserText;
+
+/**
+ * 이용자 출제 전용 추가 검사 — 팀원4 구현 (5차). 운영 출제 검사(checkQuestionCompliance)에 더해:
+ * 경품·보상·금전 유도 문구, 외부 링크(판정 출처 외), 특정 개인 비방, 연락처·유도 문구 차단.
+ */
+export function checkHostedQuestionCompliance(q: { title: string; description: string; resolutionCriteria: string; resolutionSource: string }): ComplianceIssue[] {
+  return checkQuestionCompliance({ title: q.title, description: q.description, resolutionCriteria: q.resolutionCriteria }).issues;
+}

@@ -6,7 +6,8 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { hashPassword, verifyPassword } from "./password";
 import { clientIp, createSession, destroySession } from "./session";
-import { canSignUp } from "@/lib/policy/age";
+import { canSignUp, needsGuardianConsent } from "@/lib/policy/age";
+import { requestGuardianConsent } from "@/lib/guardian";
 import { checkUserText } from "@/lib/compliance";
 import { loginBlocked, recordLoginAttempt } from "./throttle";
 
@@ -21,6 +22,7 @@ const signupSchema = z.object({
   displayName: z.string().trim().min(2, "닉네임은 2자 이상").max(20, "닉네임은 20자 이하")
     .regex(/^[\p{L}\p{N}_-]+$/u, "닉네임은 글자·숫자·_·- 만"),
   birthYear: z.coerce.number({ message: "출생연도를 선택해 주세요" }).int(),
+  guardianEmail: z.string().trim().toLowerCase().optional(),
   agree: z.literal("on", { message: "이용약관과 예측 규칙에 동의해야 합니다" }),
 });
 
@@ -30,15 +32,26 @@ export async function signup(_: AuthState, fd: FormData): Promise<AuthState> {
   const { email, password, displayName, birthYear } = parsed.data;
   const age = canSignUp(birthYear);
   if (!age.ok) return { error: age.reason };
+  const minor = needsGuardianConsent(birthYear);
+  const guardianEmail = parsed.data.guardianEmail ?? "";
+  if (minor) {
+    if (!z.string().email().safeParse(guardianEmail).success) return { error: "만 14세 미만은 보호자 이메일이 필요합니다" };
+    if (guardianEmail === email) return { error: "보호자 이메일은 본인 이메일과 달라야 합니다" };
+  }
   const nameCheck = checkUserText(displayName);
   if (!nameCheck.ok) return { error: "사용할 수 없는 닉네임입니다: " + nameCheck.issues[0].message };
   const dup = await db.select({ id: users.id }).from(users)
     .where(or(eq(users.email, email), eq(users.displayName, displayName))).limit(1);
   if (dup.length) return { error: "이미 사용 중인 이메일 또는 닉네임입니다" };
   const [u] = await db.insert(users).values({
-    email, displayName, birthYear, passwordHash: await hashPassword(password), signupIp: await clientIp(),
+    email, displayName, birthYear, guardianStatus: minor ? "pending" : "none", passwordHash: await hashPassword(password), signupIp: await clientIp(),
   }).returning({ id: users.id });
   await createSession(u.id);
+  if (minor) {
+    // 요청 실패해도 계정은 pending 으로 남고, /guardian/pending 에서 재발송할 수 있다
+    try { await requestGuardianConsent({ userId: u.id, guardianEmail }); } catch (e) { console.error("guardian consent request failed", e); }
+    redirect("/guardian/pending");
+  }
   redirect("/");
 }
 

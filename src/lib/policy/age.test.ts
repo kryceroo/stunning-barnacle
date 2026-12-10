@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canClaimPrize, canSignUp, canSubscribe, minAgeFromBirthYear } from "./age";
+import { canClaimPrize, canSignUp, canSubscribe, isGuardianRestricted, minAgeFromBirthYear, needsGuardianConsent } from "./age";
 
 const now = new Date("2026-12-10T03:00:00Z"); // KST 2026
 const verified = new Date("2026-01-01");
@@ -11,8 +11,13 @@ describe("minAgeFromBirthYear (보수적)", () => {
   });
 });
 describe("canSignUp", () => {
-  it("만 14세 이상 가능", () => expect(canSignUp(2010, now).ok).toBe(true)); // 최소 15
-  it("2012년생은 보수적으로 차단(최소 13)", () => expect(canSignUp(2012, now).ok).toBe(false));
+  it("누구나 가입 가능(보호자 동의는 별도)", () => { expect(canSignUp(2010, now).ok).toBe(true); expect(canSignUp(2020, now).ok).toBe(true); });
+  it("보호자 동의 필요 판정(보수적)", () => {
+    expect(needsGuardianConsent(2012, now)).toBe(true); // 최소 13
+    expect(needsGuardianConsent(2011, now)).toBe(false); // 최소 14
+    expect(needsGuardianConsent(null, now)).toBe(false);
+  });
+  it("보호자 동의 전/거부는 제한", () => { expect(isGuardianRestricted("pending")).toBe(true); expect(isGuardianRestricted("rejected")).toBe(true); expect(isGuardianRestricted("approved")).toBe(false); expect(isGuardianRestricted("none")).toBe(false); });
   it("미래·비정수·null 거부", () => {
     expect(canSignUp(2027, now).ok).toBe(false); expect(canSignUp(null, now).ok).toBe(false); expect(canSignUp(1999.5, now).ok).toBe(false);
   });
