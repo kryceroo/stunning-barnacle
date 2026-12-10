@@ -13,14 +13,8 @@ import { db } from "@/db";
 import { benchmarks, emailOutbox, guardianConsents, hostSubmissions, prizeAwards, questionReports, questions, users } from "@/db/schema";
 import { siteOrigin } from "@/lib/site";
 
-export const GUARDIAN = {
-  tokenTtlDays: 7,
-  consentVersion: "2026-12-v1",
-  resendMinIntervalMinutes: 60,
-  resendMaxTotal: 5,
-  /** 동의 없이 이 일수가 지나면 계정·데이터 파기 (purgeUnconsentedMinors, 개인정보 최소 보유) */
-  purgeAfterDays: 30,
-} as const;
+import { GUARDIAN } from "./constants";
+export { GUARDIAN };
 
 export type ConsentView = { status: "pending" | "approved" | "rejected" | "expired" | "superseded"; childDisplayName: string; expiresAt: Date };
 export type GuardianState = {

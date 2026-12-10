@@ -6,10 +6,11 @@
  * 집계 스냅샷(aggregate_snapshots)은 시간 흐름에 맞게 직접 insert 한다. 정예 값은 사용자의 잠재 실력으로
  * 근사한 데모용 값이며, 마지막에 팀원1 함수(recordAggregateSnapshot / scoreResolvedQuestion)로 실제 값을 덧붙인다.
  */
+import { createHash } from "node:crypto";
 import { like } from "drizzle-orm";
 import { db } from "../src/db";
 import {
-  aggregateSnapshots, forecasts, questions, seasons, users,
+  aggregateSnapshots, emailOutbox, forecasts, guardianConsents, questions, seasons, users,
   type Category,
 } from "../src/db/schema";
 import { hashPassword } from "../src/lib/auth/password";
@@ -123,6 +124,7 @@ async function chunked<T>(rows: T[], size: number, fn: (c: T[]) => Promise<unkno
 }
 
 async function cleanup() {
+  await db.delete(emailOutbox).where(like(emailOutbox.toEmail, "%@seed.local"));
   await db.delete(seasons).where(like(seasons.name, "%(시드)"));
   await db.delete(questions).where(like(questions.slug, "seed-%"));
   await db.delete(users).where(like(users.email, "%@seed.local"));
@@ -180,12 +182,36 @@ async function main() {
     createdAt: at(NOW - between(240, 280) * DAY),
   }));
   const demo = await db.insert(users).values(demoValues).returning();
-  const people = demo.map((u, i) => ({
+  const people: { id: string; skill: number; bias: number; activity: number; sharp?: boolean }[] = demo.map((u, i) => ({
     id: u.id,
     skill: 0.1 + 0.85 * (order[i] / 29),
     bias: randn() * 0.3,
     activity: between(0.45, 0.9),
   }));
+
+  // 이용자 출제 자격 사용자 2명: 만 19세+, 가입 30일+, 확정 질문 30건 전부 예측(sharp=결과에 가깝게 예측 → 평균 Brier 0.20 미만), 정상 계정
+  const hostUsers = await db.insert(users).values([1, 2].map((n) => ({
+    email: `host${n}@seed.local`, passwordHash: demoHash, displayName: `시드출제자${n}`, role: "user" as const,
+    birthYear: n === 1 ? 1988 : 1993, createdAt: at(NOW - (200 + n * 10) * DAY),
+  }))).returning();
+  for (const u of hostUsers) people.push({ id: u.id, skill: 1, bias: 0, activity: 1, sharp: true });
+
+  // 만 14세 미만 보호자 동의 대기 사용자 1명 (동의 링크는 데모용 고정 토큰, 실제 서비스 토큰은 무작위)
+  const kstYear = new Date(NOW + 9 * 3600_000).getUTCFullYear();
+  const [minor] = await db.insert(users).values({
+    email: "minor@seed.local", passwordHash: demoHash, displayName: "시드어린이", role: "user",
+    birthYear: kstYear - 10, guardianStatus: "pending", createdAt: at(NOW - 3 * DAY),
+  }).returning();
+  const demoToken = "seed-guardian-demo-token-0123456789abcdef";
+  await db.insert(guardianConsents).values({
+    userId: minor.id, guardianEmail: "guardian-minor@seed.local", tokenHash: createHash("sha256").update(demoToken).digest("hex"),
+    status: "pending", method: "email_token", consentVersion: "2026-12-v1", requestedAt: at(NOW - 3 * DAY), expiresAt: at(NOW + 4 * DAY),
+  });
+  await db.insert(emailOutbox).values({
+    toEmail: "guardian-minor@seed.local", kind: "guardian_consent", status: "queued",
+    subject: "[Forecast] 만 14세 미만 자녀의 가입에 대한 보호자 동의 요청 (시드)",
+    body: `데모 동의 링크: /guardian/consent/${demoToken}`,
+  });
 
   // 2) 시즌 (현재 포함)
   const qb = quarterBoundsKst(NOW);
@@ -229,8 +255,8 @@ async function main() {
       const times = Array.from({ length: k }, () => between(b.openAt + 3600_000, end)).sort((a, c) => a - c);
       for (const t of times) {
         const frac = Math.min(1, Math.max(0, (t - b.openAt) / span));
-        const eff = 0.5 + (b.pTrue - 0.5) * (0.4 + 0.6 * frac);
-        const sd = 0.2 + (1 - u.skill) * 1.5;
+        const eff = u.sharp && b.s.kind === "R" ? (b.s.outcome ? 0.85 : 0.15) : 0.5 + (b.pTrue - 0.5) * (0.4 + 0.6 * frac);
+        const sd = u.sharp ? 0.3 : 0.2 + (1 - u.skill) * 1.5;
         const p = sigmoid(logit(Math.min(0.97, Math.max(0.03, eff))) + u.bias + randn() * sd);
         all.push({ userId: u.id, p: clampP(p), t });
       }
@@ -263,7 +289,7 @@ async function main() {
   await chunked(forecastRows, 500, (c) => db.insert(forecasts).values(c));
   await chunked(snapshotRows, 500, (c) => db.insert(aggregateSnapshots).values(c));
 
-  console.log(`시드 데이터 입력 완료: 사용자 ${demo.length + 1}, 질문 ${insertedQ.length}, 예측 ${forecastRows.length}, 스냅샷 ${snapshotRows.length}`);
+  console.log(`시드 데이터 입력 완료: 사용자 ${demo.length + 1 + hostUsers.length + 1}, 질문 ${insertedQ.length}, 예측 ${forecastRows.length}, 스냅샷 ${snapshotRows.length}`);
 
   // 5) 팀원1 함수로 실제 점수·집계 반영
   try {
