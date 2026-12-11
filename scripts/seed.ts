@@ -123,7 +123,17 @@ async function chunked<T>(rows: T[], size: number, fn: (c: T[]) => Promise<unkno
   for (let i = 0; i < rows.length; i += size) await fn(rows.slice(i, i + size));
 }
 
+// 시드 계정의 비밀번호·동의 토큰은 공개 저장소에 적혀 있으므로 로컬 DB 에서만 실행한다.
+function assertLocalDatabase() {
+  let host = "";
+  try { host = new URL(process.env.DATABASE_URL ?? "").hostname; } catch { /* 아래에서 거부 */ }
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+    throw new Error("시드는 로컬 DB(localhost) 전용입니다. 운영·원격 DB 에는 실행할 수 없습니다.");
+  }
+}
+
 async function cleanup() {
+  assertLocalDatabase();
   await db.delete(emailOutbox).where(like(emailOutbox.toEmail, "%@seed.local"));
   await db.delete(seasons).where(like(seasons.name, "%(시드)"));
   await db.delete(questions).where(like(questions.slug, "seed-%"));

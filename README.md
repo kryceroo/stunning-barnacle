@@ -19,6 +19,7 @@ npm run dev                         # http://localhost:3000
 ```
 
 시드 계정: 관리자 `admin@seed.local` / `admin1234`, 사용자 `user01@seed.local` ~ `user30@seed.local` / `demo1234`.
+시드는 **로컬 DB(localhost) 전용**이다. 이 비밀번호는 공개돼 있으므로 운영·원격 DB 에는 시드 데이터를 넣지 않는다.
 
 ## 환경변수
 
